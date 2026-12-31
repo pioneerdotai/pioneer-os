@@ -1,53 +1,80 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+test -c /dev/kvm
 tmp=$(mktemp -d)
 pid=
 cleanup() {
     if [ -n "$pid" ]; then
-        tail -120 "$tmp/serial" || true
-        kill "$pid" || true
+        tail -100 "$tmp/serial" || true
+        kill "$pid" 2>/dev/null || true
     fi
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+
 ssh-keygen -q -t ed25519 -N '' -f "$tmp/key"
 printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$tmp/key.pub")" > "$tmp/user-data"
 echo 'instance-id: pioneer-ci' > "$tmp/meta-data"
 cloud-localds "$tmp/seed.img" "$tmp/user-data" "$tmp/meta-data"
-qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
+target=admin@127.0.0.1
 ssh_opts=(-i "$tmp/key" -o UserKnownHostsFile="$tmp/known" -o StrictHostKeyChecking=accept-new
-    -o BatchMode=yes -o ConnectTimeout=4 -o Port=2222)
-remote() { ssh "${ssh_opts[@]}" pioneer-admin@127.0.0.1 "$@"; }
-test -c /dev/kvm
-failed=0
-for phase in first second; do
-    sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)" qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
+    -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=4 -o Port=2222)
+remote() { ssh "${ssh_opts[@]}" "$target" "$@"; }
+
+wait_for_ssh() {
+    for ((i=0; i<90; i++)); do
+        kill -0 "$pid"
+        if remote true 2>/dev/null; then return 0; fi
+        sleep 3
+    done
+    echo 'Timed out waiting for SSH' >&2
+    return 1
+}
+
+boot() {
+    local phase=$1 job
+    # Only the disposable overlay receives the SSH key and test files.
+    sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)" \
+      qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
       -display none -serial "file:$tmp/serial" -no-reboot -pidfile "$tmp/pid" \
       -drive "if=virtio,format=qcow2,file=$tmp/test.qcow2" \
       -drive "if=virtio,format=raw,readonly=on,file=$tmp/seed.img" \
       -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 &
     job=$!
-    for i in {1..50}; do
+    for ((i=0; i<50; i++)); do
         if [ -s "$tmp/pid" ]; then break; fi
         sleep .1
     done
     pid=$(cat "$tmp/pid")
-    for i in {1..90}; do
-        kill -0 "$pid"
-        if remote true 2>/dev/null; then break; fi
-        sleep 3
-    done
-    remote 'sudo timeout 180 cloud-init status --wait --long || { sudo tail -80 /var/log/cloud-init.log; exit 1; }' || failed=1
-    scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox pioneer-admin@127.0.0.1:/tmp/
-    remote 'sudo systemctl is-system-running --wait || sudo systemctl --failed; sudo journalctl -b -u pioneer-platform-check --no-pager; cat /proc/cmdline'
-    remote "sudo bash -s -- $phase" < scripts/guest | tee "$tmp/$phase" || failed=1
-    remote 'sudo systemctl poweroff --no-block' || true
+    wait_for_ssh
+    remote 'sudo -n timeout 180 cloud-init status --wait --long'
+    remote 'sudo -n timeout 120 systemctl is-system-running --wait || sudo -n systemctl --failed
+            sudo -n journalctl -b -u pioneer-grow-storage -u pioneer-platform-check --no-pager
+            cat /proc/cmdline'
+    if [ "$phase" = first ]; then
+        scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox "$target:/tmp/"
+    fi
+    remote "sudo -n bash -s -- $phase" < scripts/guest
+    # SSH can disconnect while systemd powers the guest down. Require QEMU to exit.
+    remote 'sudo -n systemctl poweroff --no-block' || [[ $? = 255 ]]
     timeout 90 tail --pid="$job" -f /dev/null
     wait "$job"
     pid=
+}
+
+for layout in original expanded; do
+    echo "Verifying $layout disk"
+    # New instances have different host keys. Pin each across its two boots.
+    rm -f "$tmp/known" "$tmp/test.qcow2"
+    qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
+    if [ "$layout" = expanded ]; then
+        qemu-img resize "$tmp/test.qcow2" +8G
+    fi
+    boot first
+    boot second
 done
-if [ "$failed" != 0 ]; then exit 1; fi
-echo "Boot, SSH, DNS, SELinux, XFS project quotas, Nono and reboot persistence passed." > dist/platform.txt
-echo "Microsandbox booted a microVM as pioneer under nested KVM in Pioneer OS." >> dist/platform.txt
+echo "Boot, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
+echo "Microsandbox booted a microVM as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
 cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw
 ls -lh dist/

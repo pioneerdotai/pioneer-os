@@ -1,19 +1,44 @@
 #!/usr/bin/env bash
-set -Euxo pipefail
-failed=0
-trap 'echo "Guest check failed at line $LINENO" >&2; failed=1' ERR
+set -euo pipefail
+trap 'echo "Guest check failed at line $LINENO" >&2' ERR
+# shellcheck disable=SC1091
 source /etc/os-release
 test "$IMAGE_ID" = pioneer-os
+test "$NAME" = PioneerOS
+test "$PRETTY_NAME" = "PioneerOS $(cat /usr/lib/pioneer-os-version)"
+test "$SUDO_USER" = admin
+for console in tty0 ttyS0; do
+    test "$(tr ' ' '\n' < /proc/cmdline | grep -Ec "^console=$console(,|$)")" = 1
+done
 test "$(uname -m)" = x86_64
 test "$(hostname)" = pioneer-os
 test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
 grep -w memory /sys/fs/cgroup/cgroup.controllers
-systemctl is-active NetworkManager chronyd sshd
+for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-platform-check; do
+    systemctl is-active --quiet "$unit"
+    echo "$unit active"
+done
 ip -4 route show default | grep default
 getent ahostsv4 github.com
-test -e /dev/vda
-findmnt -no FSTYPE /var | grep xfs || findmnt -T /var -no FSTYPE | grep xfs
+# Check both the end of the partition and the usable size of the filesystem.
+test "$(findmnt -rn -T /var -o FSTYPE)" = xfs
+part=$(readlink -f "/sys/dev/block/$(findmnt -rn -T /var -o MAJ:MIN)")
+disk=$(dirname "$part")
+start=$(cat "$part/start")
+sectors=$(cat "$part/size")
+capacity=$(cat "$disk/size")
+fs_bytes=$(df -B1 --output=size /var | tail -1)
+slack=$((capacity - start - sectors))
+echo "Disk $capacity sectors, data $sectors sectors, tail $slack sectors, XFS $fs_bytes bytes"
+# Allow GPT metadata, alignment padding and the internal XFS log.
+(( slack >= 0 && slack <= 4096 ))
+(( fs_bytes >= sectors * 512 * 95 / 100 ))
+if [ "$1" = first ]; then
+    echo "$start $sectors $fs_bytes" > /var/lib/.pioneer-layout
+else
+    test "$(cat /var/lib/.pioneer-layout)" = "$start $sectors $fs_bytes"
+fi
 xfs_quota -x -c 'state -p' | tee /tmp/quota-state
 grep -Eq 'Enforcement: +ON' /tmp/quota-state
 sshd -T | grep -x 'authenticationmethods publickey'
@@ -49,10 +74,7 @@ if [ "$1" = first ]; then
       grep -x allowed .nono
       grep -x private /var/lib/pioneer/os-probe'
 fi
-journalctl -u pioneer-platform-check -b --no-pager
 test -c /dev/kvm
-systemctl is-active pioneer-platform-check
 if [ "$1" = first ]; then
     runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
 fi
-exit "$failed"

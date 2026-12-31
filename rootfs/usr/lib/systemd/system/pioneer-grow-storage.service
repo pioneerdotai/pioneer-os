@@ -1,0 +1,13 @@
+[Unit]
+Description=Expand PioneerOS data storage to fill the boot disk
+RequiresMountsFor=/boot /sysroot /var
+Before=pioneer-platform-check.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pioneer/grow-storage
+RemainAfterExit=yes
+TimeoutStartSec=180
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
