@@ -50,16 +50,9 @@ if [ "$1" = first ]; then
       grep -x private /var/lib/pioneer/os-probe'
 fi
 journalctl -u pioneer-platform-check -b --no-pager
-if [ -e /dev/kvm ] || grep -qwE "vmx|svm" /proc/cpuinfo; then
-    systemctl is-active pioneer-platform-check
-    if [ "$1" = first ]; then
-        runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
-    fi
-    if [ "$failed" = 0 ]; then echo 'guest-kvm=passed'; fi
-else
-    systemctl is-failed pioneer-platform-check
-    journalctl -u pioneer-platform-check -b | grep 'cannot create KVM VM'
-    echo 'guest-kvm=unavailable'
+test -c /dev/kvm
+systemctl is-active pioneer-platform-check
+if [ "$1" = first ]; then
+    runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
 fi
-
 exit "$failed"

@@ -75,7 +75,7 @@ sudo apt-get update
 sudo apt-get install podman qemu-system-x86 qemu-utils cloud-image-utils zstd busybox-static
 image="localhost/pioneer-os:$(cat VERSION)-$(git rev-parse --short=12 HEAD)"
 scripts/build "$image"
-scripts/verify "$image"
+scripts/verify
 ~~~
 
 The build pins the Fedora bootc base, bootc-image-builder and the downloaded
@@ -90,10 +90,9 @@ ephemeral SSH key. It checks networking, login, storage permissions, XFS project
 quota enforcement, SELinux, cgroup v2, Nono and state across reboot. Only the
 overlay receives test data. Never run scripts/guest on a live installation.
 
-When nested KVM is missing, CI verifies the expected rejection in the guest
-and exercises Microsandbox against the runner's KVM using the same OCI
-userspace. That result still requires a real KVM-enabled deployment check.
-The production gate always requires successful VM creation by pioneer.
+Publication requires working nested KVM. The booted OS creates a microVM
+as pioneer and checks its boot ID. The production gate also requires successful
+VM creation by pioneer. A provider must expose KVM independently of CI.
 
 ## Host contract
 

@@ -5,7 +5,9 @@ test "$(id -un)" = pioneer
 busybox=$(realpath "$1")
 tmp=$(mktemp -d)
 export MSB_HOME="$tmp/msb"
-mkdir -m 700 -p "$MSB_HOME"/{bin,lib}
+# The SDK creates each private sandbox directory under an existing parent.
+umask 077
+mkdir -p "$MSB_HOME"/{bin,lib,run/agent,run/sandboxes,sandboxes,snapshots}
 cd "$tmp"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/rootfs"/{bin,dev,proc,sys,tmp,etc,run,var,usr}
@@ -23,7 +25,7 @@ echo 'root:x:0:0:root:/root:/bin/sh' > "$tmp/rootfs/etc/passwd"
 echo 'root:x:0:' > "$tmp/rootfs/etc/group"
 export RUST_LOG=info
 trap 'find "$tmp/msb" -type f -name "*.log" -exec tail -n 30 {} \; >&2' ERR
-timeout 120 msb run --log-level debug --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" -- \
+timeout 120 msb run --name probe --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" -- \
   /bin/sh -ec 'guest=$(/bin/busybox cat /proc/sys/kernel/random/boot_id)
   test -n "$guest" && test "$guest" != "$1" && echo pioneer-guest-ok' sh "$host" \
   | tee "$tmp/result"

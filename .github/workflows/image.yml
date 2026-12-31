@@ -24,7 +24,7 @@ jobs:
       - name: Build bootc and compare disks
         run: scripts/build "$IMAGE"
       - name: Verify platform
-        run: scripts/verify "$IMAGE"
+        run: scripts/verify
       - name: Publish OCI
         if: github.ref == 'refs/heads/main'
         env:
@@ -36,6 +36,7 @@ jobs:
           sudo podman push --authfile "$auth" --digestfile "$PWD/dist/digest" "$IMAGE"
           echo "$IMAGE@$(cat dist/digest)" > dist/OCI
           rm dist/digest
+          cat dist/OCI
       - uses: actions/upload-artifact@v6
         with:
           name: pioneer-os-x86_64-${{ github.sha }}

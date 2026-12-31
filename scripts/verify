@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=$1
 tmp=$(mktemp -d)
 pid=
 cleanup() {
@@ -47,15 +46,8 @@ for phase in first second; do
     wait "$job"
     pid=
 done
-grep '^guest-kvm=' "$tmp/first" > dist/platform.txt || failed=1
-echo "Boot, SSH, DNS, SELinux, XFS project quotas, Nono and reboot persistence passed." >> dist/platform.txt
-if grep -q 'guest-kvm=unavailable' dist/platform.txt; then
-    echo '::warning::Nested KVM unavailable. Verifying Microsandbox separately with runner KVM.'
-    sudo podman run --rm --device /dev/kvm --security-opt seccomp=unconfined \
-      --user pioneer --group-add "$(stat -c %g /dev/kvm)" --env HOME=/tmp \
-      -v /usr/bin/busybox:/tmp/busybox:ro -v "$PWD/scripts/microvm:/tmp/microvm:ro" \
-      "$image" bash /tmp/microvm /tmp/busybox
-    echo 'Microsandbox passed using runner KVM with Pioneer OS userspace.' >> dist/platform.txt
-fi
 if [ "$failed" != 0 ]; then exit 1; fi
-cat dist/platform.txt
+echo "Boot, SSH, DNS, SELinux, XFS project quotas, Nono and reboot persistence passed." > dist/platform.txt
+echo "Microsandbox booted a microVM as pioneer under nested KVM in Pioneer OS." >> dist/platform.txt
+cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw
+ls -lh dist/
