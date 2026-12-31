@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# This runs inside a fresh network namespace. Never redirect a real IMDS endpoint.
+set -euo pipefail
+test "$(readlink /proc/self/ns/net)" != "$(readlink /proc/1/ns/net)"
+ip link set lo up
+ip address add 169.254.169.254/32 dev lo
+sysctl -q -w net.ipv4.ip_unprivileged_port_start=80
+exec setpriv --reuid="$1" --regid="$2" --groups="$(stat -c %g /dev/kvm)" scripts/verify ec2

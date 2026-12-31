@@ -4,19 +4,46 @@ set -euo pipefail
 test -c /dev/kvm
 tmp=$(mktemp -d)
 pid=
+imds=
 cleanup() {
     if [ -n "$pid" ]; then
         tail -100 "$tmp/serial" || true
         kill "$pid" 2>/dev/null || true
+    fi
+    if [ -n "$imds" ]; then
+        kill "$imds" 2>/dev/null || true
+        tail -40 "$tmp/imds.log"
     fi
     rm -rf "$tmp"
 }
 trap cleanup EXIT
 
 ssh-keygen -q -t ed25519 -N '' -f "$tmp/key"
-printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$tmp/key.pub")" > "$tmp/user-data"
-echo 'instance-id: pioneer-ci' > "$tmp/meta-data"
-cloud-localds "$tmp/seed.img" "$tmp/user-data" "$tmp/meta-data"
+if [[ ${1:-} = ec2 ]]; then
+    layouts=(ec2)
+    launcher=()
+    python3 tests/imds.py "$tmp/key.pub" > "$tmp/imds.log" 2>&1 &
+    imds=$!
+    cp /usr/share/OVMF/OVMF_VARS_4M.fd "$tmp/vars.fd"
+    devices=(-machine q35
+        -drive "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
+        -drive "if=pflash,format=raw,unit=1,file=$tmp/vars.fd"
+        -smbios "type=1,manufacturer=Amazon EC2,product=m8i.large,serial=i-0abcdef1234567890,uuid=ec212345-6789-4321-8901-aabbccddeeff"
+        -drive "if=none,id=ebs,format=qcow2,file=$tmp/test.qcow2"
+        -device nvme,drive=ebs,serial=vol0123456789abcdef0)
+else
+    if [[ ! -e /usr/share/OVMF/OVMF_CODE_4M.fd ]]; then
+        sudo apt-get install -y --no-install-recommends ovmf
+    fi
+    sudo unshare --net -- scripts/verify-ec2 "$(id -u)" "$(id -g)"
+    layouts=(original expanded)
+    launcher=(sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)")
+    devices=(-drive "if=virtio,format=qcow2,file=$tmp/test.qcow2"
+        -drive "if=virtio,format=raw,readonly=on,file=$tmp/seed.img")
+    printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$tmp/key.pub")" > "$tmp/user-data"
+    echo 'instance-id: pioneer-ci' > "$tmp/meta-data"
+    cloud-localds "$tmp/seed.img" "$tmp/user-data" "$tmp/meta-data"
+fi
 target=admin@127.0.0.1
 ssh_opts=(-i "$tmp/key" -o UserKnownHostsFile="$tmp/known" -o StrictHostKeyChecking=accept-new
     -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=4 -o Port=2222)
@@ -35,12 +62,12 @@ wait_for_ssh() {
 boot() {
     local phase=$1 job
     # Only the disposable overlay receives the SSH key and test files.
-    sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)" \
+    rm -f "$tmp/pid"
+    "${launcher[@]}" \
       qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
       -display none -serial "file:$tmp/serial" -no-reboot -pidfile "$tmp/pid" \
-      -drive "if=virtio,format=qcow2,file=$tmp/test.qcow2" \
-      -drive "if=virtio,format=raw,readonly=on,file=$tmp/seed.img" \
-      -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 &
+      "${devices[@]}" \
+      -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56 &
     job=$!
     for ((i=0; i<50; i++)); do
         if [ -s "$tmp/pid" ]; then break; fi
@@ -69,7 +96,7 @@ boot() {
     else
         cmp -s "$tmp/current" "$tmp/$layout.keys"
     fi
-    remote "sudo -n bash -s -- $phase" < scripts/guest
+    remote "sudo -n bash -s -- $phase $layout" < scripts/guest
     # SSH can disconnect while systemd powers the guest down. Require QEMU to exit.
     remote 'sudo -n systemctl poweroff --no-block' || [[ $? = 255 ]]
     timeout 90 tail --pid="$job" -f /dev/null
@@ -77,11 +104,15 @@ boot() {
     pid=
 }
 
-for layout in original expanded; do
+for layout in "${layouts[@]}"; do
     echo "Verifying $layout disk"
     # New instances have different host keys. Pin each across reboots.
     rm -f "$tmp/known" "$tmp/test.qcow2"
-    qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
+    if [[ "$layout" = ec2 ]]; then
+        qemu-img create -f qcow2 -F raw -b "$PWD/output/pioneer-os.raw" "$tmp/test.qcow2" 30G
+    else
+        qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
+    fi
     if [ "$layout" = expanded ]; then
         qemu-img resize "$tmp/test.qcow2" +8G
     fi
@@ -93,10 +124,16 @@ for layout in original expanded; do
         boot resized
     fi
 done
+if [[ ${1:-} = ec2 ]]; then
+    grep -q 'PUT /latest/api/token .* 200' "$tmp/imds.log"
+    grep -q 'public-keys/0/openssh-key .* 200' "$tmp/imds.log"
+    exit 0
+fi
 # Each fresh installation must get four new secrets.
 test "$(awk '{print $1}' "$tmp/"*.keys | sort -u | wc -l)" = 8
 echo "Boot, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
 echo "PostgreSQL, KiviDB and LiveKit passed authentication, SELinux, crash recovery and reboot checks." >> dist/platform.txt
+echo "EC2 simulation passed: UEFI, NVMe, 30 GiB, IMDSv2, SSH, user data, ENA module load and reboot." >> dist/platform.txt
 cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw
 ls -lh dist/
