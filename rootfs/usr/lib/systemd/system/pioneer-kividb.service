@@ -10,6 +10,7 @@ Group=kividb
 WorkingDirectory=/var/lib/pioneer-kividb
 Type=exec
 ExecStart=/usr/libexec/pioneer/kividb --bind 127.0.0.1 --port 6379 --threads 2 --dir . --aclfile /run/pioneer-kividb/users.acl --aof --appendfsync always --maxmemory 256mb --maxmemory-policy noeviction
+ExecStartPost=/usr/libexec/pioneer/wait-listener 6379
 SocketBindAllow=ipv4:tcp:6379
 SocketBindDeny=any
 IPAddressDeny=any

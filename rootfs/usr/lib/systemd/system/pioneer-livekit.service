@@ -10,6 +10,7 @@ Group=livekit
 WorkingDirectory=/var/lib/pioneer-livekit
 Type=exec
 ExecStart=/usr/libexec/pioneer/livekit-server --config /run/pioneer-livekit/server.yaml
+ExecStartPost=/usr/libexec/pioneer/wait-listener 7880
 SocketBindAllow=ipv4:tcp:7880
 SocketBindAllow=ipv4:udp:7882
 SocketBindDeny=any

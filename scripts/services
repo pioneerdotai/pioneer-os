@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Executed by root on the disposable QEMU overlay only.
+set -Eeuo pipefail
+phase=$1
+units=(pioneer-postgres pioneer-kividb pioneer-livekit)
+diagnose() {
+    echo "Service check failed at line $1" >&2
+    journalctl -b -u pioneer-provision -u pioneer-postgres-init -u pioneer-postgres \
+        -u pioneer-kividb -u pioneer-livekit --no-pager -n 80
+    journalctl -bk --grep='avc:.*denied' --no-pager || true
+    ss -lntup
+}
+trap 'diagnose "$LINENO"' ERR
+for key in postgres postgres-reader livekit kividb; do
+    file="/etc/pioneer/credentials/$key"
+    test "$(stat -c %U:%G:%a "$file")" = root:pioneer:640
+    for user in postgres kividb livekit; do
+        if runuser -u "$user" -- test -r "$file"; then
+            echo "$user can read $key credential" >&2
+            exit 1
+        fi
+    done
+done
+for user in kividb livekit; do
+    if runuser -u pioneer -- test -r "/var/lib/pioneer-$user"; then exit 1; fi
+    if runuser -u pioneer -- test -r "/run/pioneer-$user"; then exit 1; fi
+done
+test "$(systemctl show -p LoadState --value postgresql-19.service)" = masked
+test ! -e /usr/lib/pioneer/pioneer
+pid_of() { systemctl show -p MainPID --value "$1"; }
+check_services() {
+    local unit pid domain
+    for unit in "${units[@]}"; do
+        systemctl is-active --quiet "$unit"
+        pid=$(pid_of "$unit")
+        test "$(stat -c %U "/proc/$pid")" = "${unit#pioneer-}"
+        case "$unit" in
+            pioneer-postgres) domain=postgresql_t ;;
+            pioneer-kividb) domain=pioneer_kividb_t ;;
+            pioneer-livekit) domain=pioneer_livekit_t ;;
+        esac
+        grep -q ":$domain:" "/proc/$pid/attr/current"
+        echo "$unit running in $domain as ${unit#pioneer-}"
+    done
+    for port in 5432 6379 7880; do
+        test "$(ss -H -lnt "sport = :$port" | awk '{print $4}')" = "127.0.0.1:$port"
+    done
+    test "$(ss -H -lnu 'sport = :7882' | awk '{print $4}')" = '127.0.0.1:7882'
+    test -z "$(ss -H -lnt 'sport = :7881')"
+    runuser -u pioneer -- python3 -I - "$1" < /tmp/services.py
+}
+check_services "$phase"
+if [[ "$phase" = first ]]; then
+    for unit in "${units[@]}"; do
+        old=$(pid_of "$unit")
+        echo "Simulating a crash of $unit ($old)"
+        systemctl kill --kill-whom=main --signal=KILL "$unit"
+        for ((i=0; i<60; i++)); do
+            new=$(pid_of "$unit")
+            if [[ "$new" != 0 && "$new" != "$old" ]] && systemctl is-active --quiet "$unit"; then
+                break
+            fi
+            sleep 1
+        done
+        test "$new" != "$old"
+        test "$new" != 0
+        check_services recovered
+    done
+fi
+test "$(getenforce)" = Enforcing

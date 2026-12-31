@@ -60,6 +60,15 @@ boot() {
     if [ "$phase" = first ]; then
         scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox "$target:/tmp/"
     fi
+    scp "${ssh_opts[@]}" tests/services.py "$target:/tmp/"
+    remote "sudo -n bash -s -- $phase" < scripts/services
+    # Compare hashes without printing any credential material in CI.
+    remote 'sudo -n sh -c "sha256sum /etc/pioneer/credentials/*"' > "$tmp/current"
+    if [[ "$phase" = first ]]; then
+        cp "$tmp/current" "$tmp/$layout.keys"
+    else
+        cmp -s "$tmp/current" "$tmp/$layout.keys"
+    fi
     remote "sudo -n bash -s -- $phase" < scripts/guest
     # SSH can disconnect while systemd powers the guest down. Require QEMU to exit.
     remote 'sudo -n systemctl poweroff --no-block' || [[ $? = 255 ]]
@@ -84,7 +93,10 @@ for layout in original expanded; do
         boot resized
     fi
 done
+# Each fresh installation must get four new secrets.
+test "$(awk '{print $1}' "$tmp/"*.keys | sort -u | wc -l)" = 8
 echo "Boot, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
+echo "PostgreSQL, KiviDB and LiveKit passed authentication, SELinux, crash recovery and reboot checks." >> dist/platform.txt
 cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw
 ls -lh dist/
