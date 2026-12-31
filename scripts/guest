@@ -12,7 +12,7 @@ ip -4 route show default | grep default
 getent ahostsv4 github.com
 test -e /dev/vda
 findmnt -no FSTYPE /var | grep xfs || findmnt -T /var -no FSTYPE | grep xfs
-xfs_quota -x -c 'state -p' /var | tee /tmp/quota-state
+xfs_quota -x -c 'state -p' | tee /tmp/quota-state
 grep -Eq 'Enforcement: +ON' /tmp/quota-state
 sshd -T | grep -x 'authenticationmethods publickey'
 for dir in pioneer pioneer-agents pioneer-workspaces pioneer-postgres/data pioneer-livekit pioneer-kividb; do
@@ -48,7 +48,7 @@ if [ "$1" = first ]; then
       grep -x private /var/lib/pioneer/os-probe'
 fi
 journalctl -u pioneer-platform-check -b --no-pager
-if [ -e /dev/kvm ]; then
+if [ -e /dev/kvm ] || grep -qwE "vmx|svm" /proc/cpuinfo; then
     systemctl is-active pioneer-platform-check
     if [ "$1" = first ]; then
         runuser -u pioneer -- bash /tmp/microvm /tmp/busybox

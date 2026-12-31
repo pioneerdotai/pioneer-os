@@ -21,8 +21,8 @@ COPY VERSION /usr/lib/pioneer-os-version
 RUN set -eux; \
     systemd-sysusers /usr/lib/sysusers.d/pioneer.conf; \
     id -nG pioneer | grep -w kvm; \
-    rm -rf /run/dnf /run/cloud-init; \
-    rm -f /var/log/dnf5.log /var/log/lastlog /var/log/faillog; \
+    rm -rf /run/dnf /run/cloud-init /var/cache/libdnf5 /var/lib/dnf/repos; \
+    rm -f /var/log/dnf5.log /var/log/lastlog /var/log/faillog /var/cache/ldconfig/aux-cache; \
     install -d -m 0755 /etc/pioneer; \
     install -d -m 0750 -g pioneer /etc/pioneer/credentials; \
     version=$(cat /usr/lib/pioneer-os-version); \
