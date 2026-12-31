@@ -1,0 +1,59 @@
+PioneerOS for Amazon EC2 | x86_64 | Stage 3 services, without Gateway
+
+Use the importer and the RAW.ZST from the same ZIP. The importer streams
+the disk directly into an encrypted EBS snapshot and registers a private AMI.
+It never starts an instance. S3 storage, EBS API calls and snapshot storage
+can incur charges. The launched instance, volume and public IPv4 can also
+incur charges. Use a test account or a dedicated test region.
+
+1. Choose a region with m8i.large and nested virtualization. In the S3
+   console upload pioneer-os.raw.zst to a private bucket in that region.
+   Keep Block Public Access enabled. Copy the object's S3 URI.
+2. Open AWS CloudShell in the same region. Use Actions > Upload file for
+   the small import-aws.py file. Only run a script from a trusted build.
+   Check its digest against SHA256SUMS before running it.
+3. With Python 3.11+ run the commands below. On Amazon Linux 2023, install
+   Python 3.11 if needed with sudo dnf install -y python3.11 python3.11-pip.
+   Replace BUCKET with your bucket name and include any object prefix.
+
+   python3.11 -m venv ~/pioneer-import
+   ~/pioneer-import/bin/pip install boto3==1.45.11 zstandard==0.26.0
+   ~/pioneer-import/bin/python import-aws.py --create s3://BUCKET/pioneer-os.raw.zst
+
+   Keep the session open until the private AMI ID appears. The command
+   prints the snapshot ID first. Check for existing resources before
+   retrying an interrupted import. To use a different supported instance
+   type add --instance-type TYPE. To run locally with an AWS profile,
+   use a local .raw.zst path instead of an S3 URI and add --region REGION.
+
+   Required access covers s3:GetObject (for S3), ebs:StartSnapshot,
+   ebs:PutSnapshotBlock, ebs:CompleteSnapshot, ec2:CreateTags,
+   ec2:DescribeInstanceTypes, ec2:DescribeSnapshots, ec2:DescribeImages,
+   ec2:RegisterImage and use of the account's EBS encryption key.
+4. In EC2 > AMIs > Owned by me, select the resulting AMI and launch.
+   Choose m8i.large, 30 GiB gp3, a key pair and a network reachable from
+   your computer. Allow inbound TCP 22 only from your own IP if using
+   public SSH. Leave the database and LiveKit ports closed. Set Advanced
+   details > Nested virtualization > Enable. Keep instance metadata
+   enabled with IMDSv2 required. Leave user data blank.
+5. Connect using the private key for your key pair.
+
+   ssh -i /path/to/key.pem admin@HOST
+
+   sudo cloud-init status --wait --long
+   sudo systemctl is-active pioneer-platform-check pioneer-postgres pioneer-kividb pioneer-livekit
+   sudo systemctl --failed
+   lsblk
+   df -h /var
+   getenforce
+
+   Expect four active lines, no failed units, an NVMe disk, the expanded
+   filesystem and Enforcing. Reboot and check again. If a unit fails use
+   sudo journalctl -b -u UNIT --no-pager. Never paste credential files.
+   For an SSH failure inspect the EC2 system log and the security group.
+
+When done, terminate the test instance, confirm deletion of its root
+volume, deregister the test AMI, delete the unused snapshot and remove
+the S3 object if no longer needed. A fresh installation with Gateway will
+generate new service credentials. Never distribute a snapshot of a booted
+machine as a clean install image.

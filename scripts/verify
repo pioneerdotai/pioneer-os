@@ -32,9 +32,8 @@ if [[ ${1:-} = ec2 ]]; then
         -drive "if=none,id=ebs,format=qcow2,file=$tmp/test.qcow2"
         -device nvme,drive=ebs,serial=vol0123456789abcdef0)
 else
-    if [[ ! -e /usr/share/OVMF/OVMF_CODE_4M.fd ]]; then
-        sudo apt-get install -y --no-install-recommends ovmf
-    fi
+    sudo apt-get install -y --no-install-recommends ovmf python3-boto3 python3-zstandard
+    /usr/bin/python3 -B tests/aws_import.py
     sudo unshare --net -- scripts/verify-ec2 "$(id -u)" "$(id -g)"
     layouts=(original expanded)
     launcher=(sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)")

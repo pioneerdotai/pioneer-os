@@ -17,3 +17,7 @@ qemu-img compare -f raw -F qcow2 output/pioneer-os.raw dist/pioneer-os.qcow2
 zstd -T0 -5 output/pioneer-os.raw -o dist/pioneer-os.raw.zst
 sha256sum output/pioneer-os.raw | sed 's|output/||' > dist/SHA256SUMS.raw
 (cd dist && sha256sum pioneer-os.{qcow2,raw.zst} > SHA256SUMS)
+python3 aws/package.py
+zstd -dc dist/pioneer-os.raw.zst | python3 dist/import-aws.py --check-raw
+cp aws/AWS.txt dist/
+(cd dist && sha256sum import-aws.py AWS.txt >> SHA256SUMS)

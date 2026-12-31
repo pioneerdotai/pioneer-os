@@ -1,0 +1,78 @@
+"""Exercise the AWS importer offline, including the SDK's request schema."""
+import base64
+import hashlib
+import io
+import sys
+from pathlib import Path
+from unittest import TestCase, main
+
+import boto3
+from botocore.stub import Stubber
+import zstandard
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aws"))
+import import_image as image
+
+
+SNAPSHOT = "snap-1234567890abcdef0"
+AMI = "ami-1234567890abcdef0"
+NAME = "pioneer-os-test"
+
+
+class ImportTest(TestCase):
+    def setUp(self):
+        self.session = boto3.Session(region_name="us-east-1", aws_access_key_id="offline",
+                                     aws_secret_access_key="offline")
+
+    def test_stream(self):
+        data = b"x" * image.BLOCK
+        compressor = zstandard.ZstdCompressor(level=1).compressobj()
+        packed = io.BytesIO()
+        digest = hashlib.sha256()
+        for index in range(image.GIB // image.BLOCK):
+            block = data if index == 1 else image.ZERO
+            digest.update(block)
+            packed.write(compressor.compress(block))
+        packed.write(compressor.flush())
+        packed.seek(0)
+        checksum = base64.b64encode(hashlib.sha256(data).digest()).decode()
+        ebs = self.session.client("ebs")
+        with Stubber(ebs) as stub:
+            stub.add_response("start_snapshot", {"BlockSize": image.BLOCK, "SnapshotId": SNAPSHOT})
+            stub.add_response("put_snapshot_block", {"Checksum": checksum}, {
+                "SnapshotId": SNAPSHOT, "BlockIndex": 1, "BlockData": data,
+                "DataLength": image.BLOCK, "Checksum": checksum, "ChecksumAlgorithm": "SHA256"})
+            stub.add_response("complete_snapshot", {"Status": "pending"},
+                              {"SnapshotId": SNAPSHOT, "ChangedBlocksCount": 1})
+            with zstandard.ZstdDecompressor().stream_reader(packed, read_across_frames=True) as source:
+                self.assertEqual(image.upload(ebs, source, NAME, image.GIB, digest.hexdigest()), SNAPSHOT)
+            stub.assert_no_pending_responses()
+
+    def test_wrong_disk(self):
+        for data in (image.ZERO, image.ZERO[:-1], image.ZERO + b"x"):
+            with self.assertRaises(ValueError):
+                list(image.read_blocks(io.BytesIO(data), image.BLOCK, "0" * 64))
+
+    def test_register(self):
+        ec2 = self.session.client("ec2")
+        with Stubber(ec2) as stub:
+            stub.add_response("describe_snapshots", {"Snapshots": [{"SnapshotId": SNAPSHOT,
+                              "State": "completed"}]}, {"SnapshotIds": [SNAPSHOT]})
+            stub.add_response("register_image", {"ImageId": AMI}, {
+                "Name": NAME, "Description": f"PioneerOS x86_64 from {SNAPSHOT}",
+                "Architecture": "x86_64", "VirtualizationType": "hvm", "BootMode": "uefi",
+                "EnaSupport": True, "ImdsSupport": "v2.0", "RootDeviceName": "/dev/sda1",
+                "BlockDeviceMappings": [{"DeviceName": "/dev/sda1", "Ebs": {
+                    "SnapshotId": SNAPSHOT, "VolumeType": "gp3", "VolumeSize": 30,
+                    "DeleteOnTermination": True}}]})
+            result = {"Images": [{"ImageId": AMI, "State": "available", "BootMode": "uefi",
+                                  "ImdsSupport": "v2.0", "Public": False, "EnaSupport": True,
+                                  "PlatformDetails": "Linux/UNIX"}]}
+            stub.add_response("describe_images", result, {"ImageIds": [AMI]})
+            stub.add_response("describe_images", result, {"ImageIds": [AMI], "Owners": ["self"]})
+            self.assertEqual(image.register(ec2, NAME, SNAPSHOT, 10 * image.GIB), AMI)
+            stub.assert_no_pending_responses()
+
+
+if __name__ == "__main__":
+    main()
