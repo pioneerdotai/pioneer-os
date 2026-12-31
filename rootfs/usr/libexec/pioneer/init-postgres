@@ -12,14 +12,14 @@ rm -rf -- .initializing
 initdb -D .initializing -U pioneer --encoding=UTF8 --locale=C.UTF-8 \
     --auth=scram-sha-256 --pwfile="$CREDENTIALS_DIRECTORY/postgres"
 export PGHOST="$RUNTIME_DIRECTORY" PGUSER=pioneer PGPASSFILE="$RUNTIME_DIRECTORY/pgpass"
-printf 'localhost:5432:*:pioneer:%s\n' "$(<"$CREDENTIALS_DIRECTORY/postgres")" > "$PGPASSFILE"
+printf '%s:5432:*:pioneer:%s\n' "$PGHOST" "$(<"$CREDENTIALS_DIRECTORY/postgres")" > "$PGPASSFILE"
 pg_ctl -D .initializing -o "-c listen_addresses='' -k $PGHOST -p 5432 -c logging_collector=off" -w start
 trap 'pg_ctl -D .initializing -m fast -w stop' EXIT
 psql -Xw -v ON_ERROR_STOP=1 -d postgres <<'SQL'
 CREATE ROLE pioneer_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
 GRANT pg_read_all_data TO pioneer_reader;
 CREATE DATABASE pioneer OWNER pioneer;
-REVOKE CONNECT ON DATABASE postgres, template1, pioneer FROM PUBLIC;
+REVOKE CONNECT ON DATABASE postgres, template0, template1, pioneer FROM PUBLIC;
 GRANT CONNECT ON DATABASE pioneer TO pioneer_reader;
 \connect pioneer
 CREATE EXTENSION vector;

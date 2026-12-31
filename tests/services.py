@@ -89,7 +89,7 @@ def kividb(first):
 
         require(command("GET", "probe").startswith(b"-NOAUTH"), "KiviDB permits anonymous access")
         require(command("AUTH", "invalid").startswith(b"-"), "Bad KiviDB password accepted")
-        require(command("AUTH", keys["kividb"]) == b"+OK", "KiviDB auth failed")
+        require(command("AUTH", "default", keys["kividb"]) == b"+OK", "KiviDB auth failed")
         require(command("EVAL", "return 1", "0") == b":1", "Lua unavailable")
         require(command("ACL", "USERS") == [b"default"], "Unexpected KiviDB users")
         user = "pa_" + secrets.token_hex(16)
