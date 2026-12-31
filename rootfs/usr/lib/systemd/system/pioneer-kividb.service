@@ -1,0 +1,34 @@
+[Unit]
+Description=PioneerOS KiviDB
+Requires=pioneer-provision.service
+After=pioneer-provision.service
+RequiresMountsFor=/var/lib/pioneer-kividb
+
+[Service]
+User=kividb
+Group=kividb
+WorkingDirectory=/var/lib/pioneer-kividb
+Type=exec
+ExecStart=/usr/libexec/pioneer/kividb --bind 127.0.0.1 --port 6379 --threads 2 --dir . --aclfile /run/pioneer-kividb/users.acl --aof --appendfsync always --maxmemory 256mb --maxmemory-policy noeviction
+SocketBindAllow=ipv4:tcp:6379
+SocketBindDeny=any
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pioneer-kividb
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

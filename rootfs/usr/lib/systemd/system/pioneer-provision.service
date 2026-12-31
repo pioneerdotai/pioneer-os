@@ -1,0 +1,18 @@
+[Unit]
+Description=Provision private PioneerOS service credentials
+Requires=pioneer-platform-check.service
+After=pioneer-platform-check.service systemd-tmpfiles-setup.service
+RequiresMountsFor=/etc/pioneer /var/lib/pioneer-postgres /var/lib/pioneer-kividb /var/lib/pioneer-livekit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pioneer/provision
+RemainAfterExit=yes
+UMask=0077
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/pioneer /run/pioneer-kividb /run/pioneer-livekit

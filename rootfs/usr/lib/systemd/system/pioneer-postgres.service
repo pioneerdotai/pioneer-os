@@ -1,0 +1,38 @@
+[Unit]
+Description=PioneerOS PostgreSQL
+Requires=pioneer-provision.service pioneer-postgres-init.service
+After=pioneer-provision.service pioneer-postgres-init.service
+RequiresMountsFor=/var/lib/pioneer-postgres
+
+[Service]
+User=postgres
+Group=postgres
+WorkingDirectory=/var/lib/pioneer-postgres
+Type=notify
+ExecStart=/usr/pgsql-19/bin/postgres -D /var/lib/pioneer-postgres/data -c listen_addresses=127.0.0.1 -p 5432 -c unix_socket_directories= -c logging_collector=off -c log_destination=stderr
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStartSec=infinity
+TimeoutStopSec=1h
+SocketBindAllow=ipv4:tcp:5432
+SocketBindDeny=any
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pioneer-postgres
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+/usr/pgsql-19/bin/postgres                -- gen_context(system_u:object_r:postgresql_exec_t,s0)
+/var/lib/pioneer-postgres(/.*)?              gen_context(system_u:object_r:postgresql_db_t,s0)
+/usr/libexec/pioneer/kividb               -- gen_context(system_u:object_r:pioneer_kividb_exec_t,s0)
+/usr/libexec/pioneer/livekit-server       -- gen_context(system_u:object_r:pioneer_livekit_exec_t,s0)
+/var/lib/pioneer-kividb(/.*)?                gen_context(system_u:object_r:pioneer_kividb_data_t,s0)
+/var/lib/pioneer-livekit(/.*)?               gen_context(system_u:object_r:pioneer_livekit_data_t,s0)
+/run/pioneer-kividb(/.*)?                    gen_context(system_u:object_r:pioneer_kividb_conf_t,s0)
+/run/pioneer-livekit(/.*)?                   gen_context(system_u:object_r:pioneer_livekit_conf_t,s0)

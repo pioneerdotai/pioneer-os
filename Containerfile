@@ -1,27 +1,47 @@
 # Fedora 44 bootc, linux/amd64
-FROM quay.io/fedora/fedora-bootc@sha256:e8141911efad727edbdcb2b141d03e4693eebe4ab1fa7a55d6e6053a530ee5d9
+FROM quay.io/fedora/fedora-bootc@sha256:e8141911efad727edbdcb2b141d03e4693eebe4ab1fa7a55d6e6053a530ee5d9 AS base
+
+FROM base AS policy
+RUN dnf -y --setopt=install_weak_deps=False install make selinux-policy-devel
+WORKDIR /policy
+COPY selinux/ ./
+RUN make -f /usr/share/selinux/devel/Makefile pioneer.pp
+
+FROM base
 LABEL org.opencontainers.image.title="PioneerOS" \
       org.opencontainers.image.source="https://github.com/pioneerdotai/pioneer-os"
 
+# Establish the system accounts before the PGDG package runs its sysusers hook.
+COPY rootfs/usr/lib/sysusers.d/pioneer.conf /usr/lib/sysusers.d/pioneer.conf
+RUN systemd-sysusers /usr/lib/sysusers.d/pioneer.conf
 RUN --mount=type=bind,source=.build,target=/run/assets \
     set -eux; \
     dnf -y --setopt=install_weak_deps=False install \
       NetworkManager chrony openssh-server cloud-init cloud-utils-growpart \
       python3 shadow-utils sudo selinux-policy-targeted policycoreutils \
-      xfsprogs util-linux kmod procps-ng iproute /run/assets/nono.rpm; \
+      xfsprogs util-linux kmod procps-ng iproute /run/assets/nono.rpm /run/assets/pg-*.rpm; \
     dnf clean all; \
     install -d /usr/libexec/pioneer/msb; \
     install -m 0755 /run/assets/msb /run/assets/agentd /usr/libexec/pioneer/msb/; \
     install -m 0644 /run/assets/libkrunfw.so /usr/libexec/pioneer/msb/; \
     ln -s /usr/libexec/pioneer/msb/msb /usr/bin/msb; \
+    install -m 0755 /run/assets/kividb/kividb /run/assets/livekit/livekit-server /usr/libexec/pioneer/; \
+    install -D -m 0644 -t /usr/share/licenses/kividb /run/assets/kividb/LICENSE /run/assets/kividb/NOTICE /run/assets/kividb-source.tar.gz; \
+    install -D -m 0644 -t /usr/share/licenses/livekit /run/assets/livekit/LICENSE; \
+    /usr/pgsql-19/bin/postgres --version; \
+    /usr/libexec/pioneer/kividb --version; \
+    /usr/libexec/pioneer/livekit-server --version; \
     command -v growpart; command -v sfdisk; command -v xfs_growfs; \
     msb --version; nono --version
 
+COPY --from=policy /policy/pioneer.pp /usr/share/selinux/packages/pioneer.pp
 COPY rootfs/ /
 COPY VERSION /usr/lib/pioneer-os-version
 # The Fedora VM fallback would resize partitions before our layout checks.
 RUN set -eux; \
-    systemd-sysusers /usr/lib/sysusers.d/pioneer.conf; \
+    semodule -i /usr/share/selinux/packages/pioneer.pp; \
+    systemctl mask postgresql-19.service; \
+    test "$(getent passwd postgres | cut -d: -f7)" = /usr/sbin/nologin; \
     id -nG pioneer | grep -w kvm; \
     rm -rf /run/dnf /run/cloud-init /var/cache/libdnf5 /var/lib/dnf/repos; \
     rm -f /var/log/dnf5.log /var/log/lastlog /var/log/faillog /var/cache/ldconfig/aux-cache; \
@@ -34,4 +54,5 @@ RUN set -eux; \
     echo pioneer-os > /etc/hostname; \
     systemctl mask bootc-generic-growpart.service; \
     systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service; \
+    systemctl enable pioneer-postgres.service pioneer-kividb.service pioneer-livekit.service; \
     bootc container lint

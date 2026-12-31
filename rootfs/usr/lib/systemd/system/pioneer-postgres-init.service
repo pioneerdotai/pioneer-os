@@ -1,0 +1,24 @@
+[Unit]
+Description=Initialize the PioneerOS PostgreSQL cluster
+Requires=pioneer-provision.service
+After=pioneer-provision.service
+ConditionPathExists=!/var/lib/pioneer-postgres/data/PG_VERSION
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+RuntimeDirectory=pioneer-postgres-init
+RuntimeDirectoryMode=0700
+LoadCredential=postgres:/etc/pioneer/credentials/postgres
+LoadCredential=postgres-reader:/etc/pioneer/credentials/postgres-reader
+ExecStart=/usr/libexec/pioneer/init-postgres
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pioneer-postgres
+TimeoutStartSec=300

@@ -16,7 +16,7 @@ test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
 grep -w memory /sys/fs/cgroup/cgroup.controllers
 test "$(systemctl show -p LoadState --value bootc-generic-growpart.service)" = masked
-for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-platform-check; do
+for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-platform-check pioneer-provision pioneer-postgres pioneer-kividb pioneer-livekit; do
     systemctl is-active --quiet "$unit"
     echo "$unit active"
 done
@@ -63,7 +63,7 @@ for dir in pioneer pioneer-agents pioneer-workspaces pioneer-postgres/data pione
     fi
 done
 test "$(stat -c %U:%G:%a /etc/pioneer/credentials)" = root:pioneer:750
-test -z "$(ls -A /etc/pioneer/credentials)"
+test "$(ls -A /etc/pioneer/credentials | wc -l)" = 4
 if runuser -u pioneer -- test -w /etc/pioneer; then exit 1; fi
 if runuser -u pioneer -- test -r /var/lib/pioneer-postgres/data; then exit 1; fi
 if [ "$1" = first ]; then

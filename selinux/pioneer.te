@@ -1,0 +1,57 @@
+policy_module(pioneer, 1.0.0)
+
+gen_require(`
+    type postgresql_t, postgresql_exec_t, postgresql_db_t;
+')
+init_nnp_daemon_domain(postgresql_t)
+
+# Each daemon reads only its own runtime configuration. Only the provisioner
+# writes these files. Persistent state has a separate, writable type.
+define(`pioneer_service',`
+    type $1_t;
+    type $1_exec_t;
+    init_daemon_domain($1_t, $1_exec_t)
+    init_nnp_daemon_domain($1_t)
+    type $1_conf_t;
+    files_pid_file($1_conf_t)
+    read_files_pattern($1_t, $1_conf_t, $1_conf_t)
+    type $1_data_t;
+    files_type($1_data_t)
+    manage_dirs_pattern($1_t, $1_data_t, $1_data_t)
+    manage_files_pattern($1_t, $1_data_t, $1_data_t)
+
+    allow $1_t self:process { setrlimit signal_perms };
+    allow $1_t self:fifo_file rw_fifo_file_perms;
+    allow $1_t self:unix_stream_socket create_stream_socket_perms;
+    allow $1_t self:tcp_socket create_stream_socket_perms;
+    kernel_read_system_state($1_t)
+    kernel_read_network_state($1_t)
+    kernel_read_net_sysctls($1_t)
+    kernel_read_kernel_sysctls($1_t)
+    kernel_read_vm_sysctls($1_t)
+    fs_read_cgroup_files($1_t)
+    fs_getattr_xattr_fs($1_t)
+    dev_read_sysfs($1_t)
+    dev_read_urand($1_t)
+    files_read_etc_files($1_t)
+    miscfiles_read_localization($1_t)
+    corenet_tcp_bind_generic_node($1_t)
+    corenet_tcp_sendrecv_generic_if($1_t)
+    corenet_tcp_sendrecv_generic_node($1_t)
+    corenet_all_recvfrom_unlabeled($1_t)
+    corenet_all_recvfrom_netlabel($1_t)
+')
+
+pioneer_service(pioneer_kividb)
+corenet_tcp_bind_redis_port(pioneer_kividb)
+corenet_tcp_sendrecv_redis_port(pioneer_kividb)
+
+pioneer_service(pioneer_livekit)
+allow pioneer_livekit_t self:netlink_route_socket { create_netlink_socket_perms nlmsg_read };
+allow pioneer_livekit_t self:udp_socket create_socket_perms;
+corenet_udp_bind_generic_node(pioneer_livekit_t)
+corenet_udp_sendrecv_generic_if(pioneer_livekit_t)
+corenet_udp_sendrecv_generic_node(pioneer_livekit_t)
+# The unit further limits socket binds to TCP 7880 and UDP 7882.
+corenet_tcp_bind_all_unreserved_ports(pioneer_livekit_t)
+corenet_udp_bind_all_unreserved_ports(pioneer_livekit_t)

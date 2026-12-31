@@ -1,0 +1,35 @@
+[Unit]
+Description=PioneerOS LiveKit
+Requires=pioneer-provision.service
+After=pioneer-provision.service
+RequiresMountsFor=/var/lib/pioneer-livekit
+
+[Service]
+User=livekit
+Group=livekit
+WorkingDirectory=/var/lib/pioneer-livekit
+Type=exec
+ExecStart=/usr/libexec/pioneer/livekit-server --config /run/pioneer-livekit/server.yaml
+SocketBindAllow=ipv4:tcp:7880
+SocketBindAllow=ipv4:udp:7882
+SocketBindDeny=any
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pioneer-livekit
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
