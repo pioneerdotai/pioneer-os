@@ -43,8 +43,8 @@ define(`pioneer_service',`
 ')
 
 pioneer_service(pioneer_kividb)
-corenet_tcp_bind_redis_port(pioneer_kividb)
-corenet_tcp_sendrecv_redis_port(pioneer_kividb)
+corenet_tcp_bind_redis_port(pioneer_kividb_t)
+corenet_tcp_sendrecv_redis_port(pioneer_kividb_t)
 
 pioneer_service(pioneer_livekit)
 allow pioneer_livekit_t self:netlink_route_socket { create_netlink_socket_perms nlmsg_read };
