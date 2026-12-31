@@ -1,0 +1,7 @@
+*
+!Containerfile
+!VERSION
+!rootfs/
+!rootfs/**
+!.build/
+!.build/**

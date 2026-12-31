@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p .build
+cd .build
+fetch() {
+    curl -fLsS --retry 4 --proto '=https' --proto-redir '=https' "https://github.com/$1" -o "$2"
+    echo "$3  $2" | sha256sum -c -
+}
+base=microsandbox/microsandbox/releases/download/v0.8.5
+fetch "$base/msb-linux-x86_64" msb 961758fc374ebf20973ccef68245beb7f06f87bc553027e2103e50d51fc73637
+fetch "$base/libkrunfw-linux-x86_64.so" libkrunfw.so 2b7ac057570c7b83ea418ddb88e5b6f1767427c3bf341837cc47123fdc83e161
+fetch "$base/agentd-x86_64" agentd 5e808aca14716a167337276f35a8b162fe583eccf96a08aad0e2d0907490c6a6
+fetch nolabs-ai/nono/releases/download/v0.66.0/nono-cli-0.66.0-1.x86_64.rpm nono.rpm 6d28e9deb0ae46731f2d7c4fb33e0b87e26bc6763cef56c1ae4209b089d58b30

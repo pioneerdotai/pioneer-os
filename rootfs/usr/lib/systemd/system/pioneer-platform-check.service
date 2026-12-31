@@ -1,0 +1,16 @@
+[Unit]
+Description=Check Pioneer OS execution requirements
+After=systemd-tmpfiles-setup.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+User=pioneer
+SupplementaryGroups=kvm
+ExecStart=/usr/libexec/pioneer/check
+RemainAfterExit=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

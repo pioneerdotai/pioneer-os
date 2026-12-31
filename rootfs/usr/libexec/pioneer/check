@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+import fcntl
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def require(ok, message):
+    if not ok:
+        sys.exit("Pioneer OS unsupported: " + message)
+
+require(Path("/sys/fs/selinux/enforce").read_text().strip() == "1", "SELinux must be enforcing")
+require(Path("/sys/fs/cgroup/cgroup.controllers").exists(), "cgroup v2 required")
+require("landlock" in Path("/sys/kernel/security/lsm").read_text().strip().split(","), "Landlock required")
+for binary in ("nono", "msb"):
+    subprocess.run(["/usr/bin/" + binary, "--version"], check=True)
+for attempt in range(30):
+    try:
+        with open("/dev/kvm", "r+b", buffering=0) as kvm:
+            require(fcntl.ioctl(kvm, 0xAE00) == 12, "unexpected KVM API")
+            os.close(fcntl.ioctl(kvm, 0xAE01, 0))
+        break
+    except OSError as exc:
+        if attempt == 29:
+            sys.exit(f"Pioneer OS unsupported: cannot create KVM VM as pioneer: {exc}")
+        time.sleep(1)
+print("Pioneer OS platform ready")

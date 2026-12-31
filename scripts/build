@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+image=$1
+builder=quay.io/centos-bootc/bootc-image-builder@sha256:8561f78ba36b2e91730aa26816a6a8d7c7fd4e8594cfaa994c48dfc1080d8788
+scripts/fetch
+sudo podman build --format oci --label "org.opencontainers.image.version=$(cat VERSION)" \
+  --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t "$image" .
+mkdir -p output dist
+sudo podman run --rm --privileged --security-opt label=disable \
+  -v /var/lib/containers/storage:/var/lib/containers/storage \
+  -v "$PWD/output:/output" "$builder" --type raw --rootfs xfs --local "$image"
+sudo chown "$(id -u):$(id -g)" output/image/disk.raw
+mv output/image/disk.raw output/pioneer-os.raw
+qemu-img convert -f raw -O qcow2 -c output/pioneer-os.raw dist/pioneer-os.qcow2
+qemu-img check dist/pioneer-os.qcow2
+qemu-img compare -f raw -F qcow2 output/pioneer-os.raw dist/pioneer-os.qcow2
+zstd -T0 -5 output/pioneer-os.raw -o dist/pioneer-os.raw.zst
+sha256sum output/pioneer-os.raw | sed 's|output/||' > dist/SHA256SUMS.raw
+(cd dist && sha256sum pioneer-os.{qcow2,raw.zst} > SHA256SUMS)
