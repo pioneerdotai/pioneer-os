@@ -7,10 +7,13 @@ diagnose() {
     echo "Service check failed at line $1" >&2
     journalctl -b -u pioneer-provision -u pioneer-postgres-init -u pioneer-postgres \
         -u pioneer-kividb -u pioneer-livekit --no-pager -n 80
-    journalctl -bk --grep='avc:.*denied' --no-pager || true
+    journalctl -k -b --grep='avc:.*denied' --no-pager || true
     ss -lntup
 }
 trap 'diagnose "$LINENO"' ERR
+for user in pioneer postgres kividb livekit; do
+    test "$(getent passwd "$user" | cut -d: -f7)" = /usr/sbin/nologin
+done
 for key in postgres postgres-reader livekit kividb; do
     file="/etc/pioneer/credentials/$key"
     test "$(stat -c %U:%G:%a "$file")" = root:pioneer:640
@@ -67,4 +70,14 @@ if [[ "$phase" = first ]]; then
         check_services recovered
     done
 fi
+# Do not print matching journal lines, even on failure.
+journalctl -b -u pioneer-provision -u pioneer-postgres-init -u pioneer-postgres \
+    -u pioneer-kividb -u pioneer-livekit --no-pager | python3 -c '
+from pathlib import Path
+import sys
+log = sys.stdin.buffer.read()
+for path in Path("/etc/pioneer/credentials").iterdir():
+    if path.read_bytes().strip() in log:
+        sys.exit("Service secret found in journal")
+' || exit 1
 test "$(getenforce)" = Enforcing

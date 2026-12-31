@@ -55,7 +55,7 @@ boot() {
             cat /proc/cmdline
             if [ "$state" != 0 ]; then sudo -n systemctl --failed
                 sudo -n journalctl -b -u pioneer-provision -u pioneer-postgres-init -u pioneer-postgres -u pioneer-kividb -u pioneer-livekit --no-pager -n 100
-                sudo -n journalctl -bk --grep="avc:.*denied" --no-pager || true
+                sudo -n journalctl -k -b --grep="avc:.*denied" --no-pager || true
                 exit "$state"; fi'
     if [ "$phase" = first ]; then
         scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox "$target:/tmp/"
