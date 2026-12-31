@@ -6,6 +6,8 @@ After=systemd-tmpfiles-setup.service systemd-modules-load.service
 Type=oneshot
 User=pioneer
 SupplementaryGroups=kvm
+# securityfs is root-only. Run the KVM check as the actual service user.
+ExecStartPre=+/usr/bin/grep -w landlock /sys/kernel/security/lsm
 ExecStart=/usr/libexec/pioneer/check
 RemainAfterExit=yes
 NoNewPrivileges=yes

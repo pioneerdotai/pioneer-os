@@ -12,7 +12,6 @@ def require(ok, message):
 
 require(Path("/sys/fs/selinux/enforce").read_text().strip() == "1", "SELinux must be enforcing")
 require(Path("/sys/fs/cgroup/cgroup.controllers").exists(), "cgroup v2 required")
-require("landlock" in Path("/sys/kernel/security/lsm").read_text().strip().split(","), "Landlock required")
 for binary in ("nono", "msb"):
     subprocess.run(["/usr/bin/" + binary, "--version"], check=True)
 for attempt in range(30):

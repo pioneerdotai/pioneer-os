@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euxo pipefail
+source /etc/os-release
+test "$IMAGE_ID" = pioneer-os
+test "$(uname -m)" = x86_64
+test "$(hostname)" = pioneer-os
+test "$(getenforce)" = Enforcing
+grep -w landlock /sys/kernel/security/lsm
+grep -w memory /sys/fs/cgroup/cgroup.controllers
+systemctl is-active NetworkManager chronyd sshd
+ip -4 route show default | grep default
+getent ahostsv4 github.com
+test -e /dev/vda
+findmnt -no FSTYPE /var | grep xfs || findmnt -T /var -no FSTYPE | grep xfs
+xfs_quota -x -c 'state -p' /var | tee /tmp/quota-state
+grep -Eq 'Enforcement: +ON' /tmp/quota-state
+sshd -T | grep -x 'authenticationmethods publickey'
+for dir in pioneer pioneer-agents pioneer-workspaces pioneer-postgres/data pioneer-livekit pioneer-kividb; do
+    owner=pioneer
+    case "$dir" in
+        pioneer-postgres/data) owner=postgres ;;
+        pioneer-livekit) owner=livekit ;;
+        pioneer-kividb) owner=kividb ;;
+    esac
+    test "$(stat -c %U:%G:%a /var/lib/"$dir")" = "$owner:$owner:700"
+    marker="/var/lib/$dir/.boot-proof"
+    if [ "$1" = first ]; then
+        runuser -u "$owner" -- sh -ec 'cat /etc/machine-id /proc/sys/kernel/random/boot_id > "$1"' sh "$marker"
+    else
+        test "$(head -1 "$marker")" = "$(cat /etc/machine-id)"
+        test "$(tail -1 "$marker")" != "$(cat /proc/sys/kernel/random/boot_id)"
+    fi
+done
+test "$(stat -c %U:%G:%a /etc/pioneer/credentials)" = root:pioneer:750
+test -z "$(ls -A /etc/pioneer/credentials)"
+if runuser -u pioneer -- test -w /etc/pioneer; then exit 1; fi
+if runuser -u pioneer -- test -r /var/lib/pioneer-postgres/data; then exit 1; fi
+if [ "$1" = first ]; then
+    cd /var/lib/pioneer-workspaces
+    runuser -u pioneer -- sh -ec '
+      echo private > /var/lib/pioneer/os-probe
+      cat /var/lib/pioneer/os-probe
+      nono run --no-rollback --allow "$PWD" -- /bin/sh -ec "
+        echo allowed > .nono
+        if cat /var/lib/pioneer/os-probe; then exit 1; fi
+        if echo forbidden > /var/lib/pioneer/os-probe; then exit 1; fi"
+      grep -x allowed .nono
+      grep -x private /var/lib/pioneer/os-probe'
+fi
+journalctl -u pioneer-platform-check -b --no-pager
+if [ -e /dev/kvm ]; then
+    systemctl is-active pioneer-platform-check
+    if [ "$1" = first ]; then
+        runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
+    fi
+    echo 'guest-kvm=passed'
+else
+    systemctl is-failed pioneer-platform-check
+    journalctl -u pioneer-platform-check -b | grep 'cannot create KVM VM'
+    echo 'guest-kvm=unavailable'
+fi

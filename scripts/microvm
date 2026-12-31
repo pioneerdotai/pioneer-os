@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run as pioneer with a static x86_64 busybox fixture. No OCI pull in the guest.
+set -euo pipefail
+test "$(id -un)" = pioneer
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/rootfs"/{bin,dev,proc,sys,tmp,etc,run,var,usr}
+install -m755 "$1" "$tmp/rootfs/bin/busybox"
+ln -s busybox "$tmp/rootfs/bin/sh"
+export MSB_HOME="$tmp/msb" MSB_PATH=/usr/libexec/pioneer/msb/msb
+export MSB_LIBKRUNFW_PATH=/usr/libexec/pioneer/msb/libkrunfw.so
+host=$(cat /proc/sys/kernel/random/boot_id)
+timeout 120 msb run --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" -- \
+  /bin/sh -ec 'guest=$(/bin/busybox cat /proc/sys/kernel/random/boot_id)
+  test -n "$guest" && test "$guest" != "$1" && echo pioneer-guest-ok' sh "$host" \
+  | tee "$tmp/result"
+grep -q pioneer-guest-ok "$tmp/result"

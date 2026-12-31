@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+image=$1
+tmp=$(mktemp -d)
+pid=
+cleanup() {
+    if [ -n "$pid" ]; then
+        tail -120 "$tmp/serial" || true
+        sudo kill "$pid" || true
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+ssh-keygen -q -t ed25519 -N '' -f "$tmp/key"
+printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$(cat "$tmp/key.pub")" > "$tmp/user-data"
+echo 'instance-id: pioneer-ci' > "$tmp/meta-data"
+cloud-localds "$tmp/seed.img" "$tmp/user-data" "$tmp/meta-data"
+qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
+ssh_opts=(-i "$tmp/key" -o UserKnownHostsFile="$tmp/known" -o StrictHostKeyChecking=accept-new
+    -o BatchMode=yes -o ConnectTimeout=4 -o Port=2222)
+remote() { ssh "${ssh_opts[@]}" pioneer-admin@127.0.0.1 "$@"; }
+test -c /dev/kvm
+for phase in first second; do
+    sudo qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
+      -display none -serial "file:$tmp/serial" -no-reboot -pidfile "$tmp/pid" \
+      -drive "if=virtio,format=qcow2,file=$tmp/test.qcow2" \
+      -drive "if=virtio,format=raw,readonly=on,file=$tmp/seed.img" \
+      -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 &
+    job=$!
+    sleep 2
+    pid=$(cat "$tmp/pid")
+    for i in {1..90}; do
+        kill -0 "$job"
+        if remote true 2>/dev/null; then break; fi
+        sleep 3
+    done
+    remote 'sudo timeout 180 cloud-init status --wait --long || { sudo tail -80 /var/log/cloud-init.log; exit 1; }'
+    scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox pioneer-admin@127.0.0.1:/tmp/
+    remote "sudo bash -s -- $phase" < scripts/guest | tee "$tmp/$phase"
+    remote 'sudo systemctl poweroff --no-block' || true
+    timeout 90 tail --pid="$job" -f /dev/null
+    wait "$job"
+    pid=
+done
+grep '^guest-kvm=' "$tmp/first" > dist/platform.txt
+echo "Boot, SSH, DNS, SELinux, XFS project quotas, Nono and reboot persistence passed." >> dist/platform.txt
+if grep -q 'guest-kvm=unavailable' dist/platform.txt; then
+    echo '::warning::Nested KVM unavailable. Verifying Microsandbox separately with runner KVM.'
+    sudo podman run --rm --device /dev/kvm --security-opt seccomp=unconfined \
+      --user pioneer --group-add "$(stat -c %g /dev/kvm)" --env HOME=/tmp \
+      -v /usr/bin/busybox:/tmp/busybox:ro -v "$PWD/scripts/microvm:/tmp/microvm:ro" \
+      "$image" bash /tmp/microvm /tmp/busybox
+    echo 'Microsandbox passed using runner KVM with Pioneer OS userspace.' >> dist/platform.txt
+fi
+cat dist/platform.txt
