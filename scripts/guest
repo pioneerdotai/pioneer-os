@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-set -euxo pipefail
+set -Euxo pipefail
+failed=0
+trap 'echo "Guest check failed at line $LINENO" >&2; failed=1' ERR
 source /etc/os-release
 test "$IMAGE_ID" = pioneer-os
 test "$(uname -m)" = x86_64
@@ -59,3 +61,5 @@ else
     journalctl -u pioneer-platform-check -b | grep 'cannot create KVM VM'
     echo 'guest-kvm=unavailable'
 fi
+
+exit "$failed"

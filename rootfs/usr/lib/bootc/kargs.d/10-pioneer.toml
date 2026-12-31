@@ -1,1 +1,1 @@
-kargs = ["console=tty0", "console=ttyS0,115200n8", "rootflags=prjquota", "enforcing=1", "lsm=landlock,lockdown,yama,integrity,selinux,bpf"]
+kargs = ["systemd.hostname=pioneer-os", "console=tty0", "console=ttyS0,115200n8", "rootflags=prjquota", "enforcing=1", "lsm=landlock,lockdown,yama,integrity,selinux,bpf"]

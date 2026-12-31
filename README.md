@@ -25,7 +25,10 @@ Microsandbox ran. Actions artifacts expire.
 
 Use an x86_64 machine with KVM, VirtIO disk and network devices, DHCP and a
 cloud-init metadata source. A virtual server must expose hardware virtualization
-to its guest. For a first trial use at least two CPUs and 4 GiB of RAM.
+to its guest. For a first trial use at least two CPUs, 4 GiB of RAM and a 10 GiB disk.
+This build uses the partition layout from Image Builder. Extra capacity on a
+larger disk stays unallocated. Cloud-init resizing is disabled because the
+immutable composefs root does not map to a block device.
 
 Supply an SSH **public** key in instance metadata, or use this cloud-init user
 data with your own key. Keep your private key on your computer.
