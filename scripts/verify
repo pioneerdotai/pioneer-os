@@ -49,9 +49,11 @@ boot() {
     pid=$(cat "$tmp/pid")
     wait_for_ssh
     remote 'sudo -n timeout 180 cloud-init status --wait --long'
-    remote 'sudo -n timeout 120 systemctl is-system-running --wait || sudo -n systemctl --failed
+    remote 'state=0
+            sudo -n timeout 120 systemctl is-system-running --wait || state=$?
             sudo -n journalctl -b -u pioneer-grow-storage -u pioneer-platform-check --no-pager
-            cat /proc/cmdline'
+            cat /proc/cmdline
+            if [ "$state" != 0 ]; then sudo -n systemctl --failed; exit "$state"; fi'
     if [ "$phase" = first ]; then
         scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox "$target:/tmp/"
     fi
@@ -65,7 +67,7 @@ boot() {
 
 for layout in original expanded; do
     echo "Verifying $layout disk"
-    # New instances have different host keys. Pin each across its two boots.
+    # New instances have different host keys. Pin each across reboots.
     rm -f "$tmp/known" "$tmp/test.qcow2"
     qemu-img create -f qcow2 -F qcow2 -b "$PWD/dist/pioneer-os.qcow2" "$tmp/test.qcow2"
     if [ "$layout" = expanded ]; then
@@ -73,6 +75,11 @@ for layout in original expanded; do
     fi
     boot first
     boot second
+    if [ "$layout" = expanded ]; then
+        # A provider can also extend a previously provisioned volume.
+        qemu-img resize "$tmp/test.qcow2" +4G
+        boot resized
+    fi
 done
 echo "Boot, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM as pioneer under nested KVM in PioneerOS." >> dist/platform.txt

@@ -19,6 +19,7 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
 
 COPY rootfs/ /
 COPY VERSION /usr/lib/pioneer-os-version
+# The Fedora VM fallback would resize partitions before our layout checks.
 RUN set -eux; \
     systemd-sysusers /usr/lib/sysusers.d/pioneer.conf; \
     id -nG pioneer | grep -w kvm; \
@@ -31,5 +32,6 @@ RUN set -eux; \
     printf 'NAME="PioneerOS"\nPRETTY_NAME="PioneerOS %s"\nVARIANT="PioneerOS"\nVARIANT_ID=pioneer\nIMAGE_ID=pioneer-os\nIMAGE_VERSION=%s\n' "$version" "$version" >> /usr/lib/os-release; \
     printf 'PioneerOS %s \\n \\l\n' "$version" > /etc/issue; \
     echo pioneer-os > /etc/hostname; \
+    systemctl mask bootc-generic-growpart.service; \
     systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service; \
     bootc container lint

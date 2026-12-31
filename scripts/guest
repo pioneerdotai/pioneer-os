@@ -15,6 +15,7 @@ test "$(hostname)" = pioneer-os
 test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
 grep -w memory /sys/fs/cgroup/cgroup.controllers
+test "$(systemctl show -p LoadState --value bootc-generic-growpart.service)" = masked
 for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-platform-check; do
     systemctl is-active --quiet "$unit"
     echo "$unit active"
@@ -36,6 +37,9 @@ echo "Disk $capacity sectors, data $sectors sectors, tail $slack sectors, XFS $f
 (( fs_bytes >= sectors * 512 * 95 / 100 ))
 if [ "$1" = first ]; then
     echo "$start $sectors $fs_bytes" > /var/lib/.pioneer-layout
+elif [ "$1" = resized ]; then
+    read -r old_start old_sectors old_bytes < /var/lib/.pioneer-layout
+    (( start == old_start && sectors > old_sectors && fs_bytes > old_bytes ))
 else
     test "$(cat /var/lib/.pioneer-layout)" = "$start $sectors $fs_bytes"
 fi
