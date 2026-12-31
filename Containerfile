@@ -11,11 +11,10 @@ FROM base
 LABEL org.opencontainers.image.title="PioneerOS" \
       org.opencontainers.image.source="https://github.com/pioneerdotai/pioneer-os"
 
-# Establish the system accounts before the PGDG package runs its sysusers hook.
-COPY rootfs/usr/lib/sysusers.d/pioneer.conf /usr/lib/sysusers.d/pioneer.conf
-RUN install -d /etc/sysusers.d && \
-    ln -s /dev/null /etc/sysusers.d/postgresql19-pgdg.conf && \
-    systemd-sysusers /usr/lib/sysusers.d/pioneer.conf
+# Pre-create accounts before PGDG runs its inline sysusers recipes. Install
+# the persistent definitions with rootfs after the RPM transaction.
+RUN --mount=type=bind,source=rootfs/usr/lib/sysusers.d,target=/run/pioneer-users \
+    systemd-sysusers /run/pioneer-users/pioneer.conf
 RUN --mount=type=bind,source=.build,target=/run/assets \
     set -eux; \
     dnf -y --setopt=install_weak_deps=False install \
@@ -42,6 +41,8 @@ COPY VERSION /usr/lib/pioneer-os-version
 # The Fedora VM fallback would resize partitions before our layout checks.
 RUN set -eux; \
     semodule -i /usr/share/selinux/packages/pioneer.pp; \
+    install -d /etc/sysusers.d; \
+    ln -s /dev/null /etc/sysusers.d/postgresql19-pgdg.conf; \
     systemctl mask postgresql-19.service; \
     rmdir /run/postgresql /var/lib/pgsql/19/backups /var/lib/pgsql/19/data /var/lib/pgsql/19; \
     test "$(getent passwd postgres | cut -d: -f7)" = /usr/sbin/nologin; \
