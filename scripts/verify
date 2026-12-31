@@ -21,7 +21,7 @@ ssh_opts=(-i "$tmp/key" -o UserKnownHostsFile="$tmp/known" -o StrictHostKeyCheck
 remote() { ssh "${ssh_opts[@]}" pioneer-admin@127.0.0.1 "$@"; }
 test -c /dev/kvm
 for phase in first second; do
-    sudo -u "$(id -un)" -g "$(stat -c %G /dev/kvm)" qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
+    sudo setpriv --reuid="$(id -u)" --regid="$(id -g)" --groups="$(stat -c %g /dev/kvm)" qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 \
       -display none -serial "file:$tmp/serial" -no-reboot -pidfile "$tmp/pid" \
       -drive "if=virtio,format=qcow2,file=$tmp/test.qcow2" \
       -drive "if=virtio,format=raw,readonly=on,file=$tmp/seed.img" \
