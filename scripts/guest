@@ -55,7 +55,7 @@ if [ -e /dev/kvm ] || grep -qwE "vmx|svm" /proc/cpuinfo; then
     if [ "$1" = first ]; then
         runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
     fi
-    echo 'guest-kvm=passed'
+    if [ "$failed" = 0 ]; then echo 'guest-kvm=passed'; fi
 else
     systemctl is-failed pioneer-platform-check
     journalctl -u pioneer-platform-check -b | grep 'cannot create KVM VM'

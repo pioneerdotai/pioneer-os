@@ -2,15 +2,28 @@
 # Run as pioneer with a static x86_64 busybox fixture. No OCI pull in the guest.
 set -euo pipefail
 test "$(id -un)" = pioneer
+busybox=$(realpath "$1")
 tmp=$(mktemp -d)
+export MSB_HOME="$tmp/msb"
+mkdir -m 700 -p "$MSB_HOME"/{bin,lib}
+cd "$tmp"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/rootfs"/{bin,dev,proc,sys,tmp,etc,run,var,usr}
-install -m755 "$1" "$tmp/rootfs/bin/busybox"
+install -m755 "$busybox" "$tmp/rootfs/bin/busybox"
 ln -s busybox "$tmp/rootfs/bin/sh"
-export MSB_HOME="$tmp/msb" MSB_PATH=/usr/libexec/pioneer/msb/msb
+export MSB_PATH=/usr/libexec/pioneer/msb/msb
 export MSB_LIBKRUNFW_PATH=/usr/libexec/pioneer/msb/libkrunfw.so
 host=$(cat /proc/sys/kernel/random/boot_id)
-timeout 120 msb run --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" -- \
+export MSB_AGENTD_PATH=/usr/libexec/pioneer/msb/agentd
+ln -s "$MSB_PATH" "$MSB_HOME/bin/msb"
+ln -s "$MSB_LIBKRUNFW_PATH" "$MSB_HOME/lib/libkrunfw.so"
+ln -s "$MSB_LIBKRUNFW_PATH" "$MSB_HOME/lib/libkrunfw.so.5"
+mkdir -p "$tmp/rootfs"/{root,home,lib,usr/bin,usr/sbin,sbin}
+echo 'root:x:0:0:root:/root:/bin/sh' > "$tmp/rootfs/etc/passwd"
+echo 'root:x:0:' > "$tmp/rootfs/etc/group"
+export RUST_LOG=info
+trap 'find "$tmp/msb" -type f -name "*.log" -exec tail -n 30 {} \; >&2' ERR
+timeout 120 msb run --log-level debug --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" -- \
   /bin/sh -ec 'guest=$(/bin/busybox cat /proc/sys/kernel/random/boot_id)
   test -n "$guest" && test "$guest" != "$1" && echo pioneer-guest-ok' sh "$host" \
   | tee "$tmp/result"
