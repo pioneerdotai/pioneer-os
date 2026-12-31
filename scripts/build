@@ -8,9 +8,9 @@ sudo podman build --format oci --label "org.opencontainers.image.version=$(cat V
 mkdir -p output dist
 sudo podman run --rm --privileged --security-opt label=disable \
   -v /var/lib/containers/storage:/var/lib/containers/storage \
-  -v "$PWD/output:/output" "$builder" --type raw --rootfs xfs --local "$image"
+  -v "$PWD/output:/output" "$builder" --type raw --rootfs xfs "$image"
 sudo chown "$(id -u):$(id -g)" output/image/disk.raw
-mv output/image/disk.raw output/pioneer-os.raw
+sudo mv output/image/disk.raw output/pioneer-os.raw
 qemu-img convert -f raw -O qcow2 -c output/pioneer-os.raw dist/pioneer-os.qcow2
 qemu-img check dist/pioneer-os.qcow2
 qemu-img compare -f raw -F qcow2 output/pioneer-os.raw dist/pioneer-os.qcow2

@@ -19,12 +19,10 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
 COPY rootfs/ /
 COPY VERSION /usr/lib/pioneer-os-version
 RUN set -eux; \
-    for name in pioneer postgres kividb livekit; do \
-      home=/var/lib/pioneer-$name; \
-      if [ "$name" = pioneer ]; then home=/var/lib/pioneer-agents; fi; \
-      useradd -r -U -M -d "$home" -s /usr/sbin/nologin "$name"; \
-    done; \
-    usermod -aG kvm pioneer; \
+    systemd-sysusers /usr/lib/sysusers.d/pioneer.conf; \
+    id -nG pioneer | grep -w kvm; \
+    rm -rf /run/dnf /run/cloud-init; \
+    rm -f /var/log/dnf5.log /var/log/lastlog /var/log/faillog; \
     install -d -m 0755 /etc/pioneer; \
     install -d -m 0750 -g pioneer /etc/pioneer/credentials; \
     version=$(cat /usr/lib/pioneer-os-version); \
