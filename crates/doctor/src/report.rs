@@ -54,6 +54,8 @@ pub struct Report {
     scope: &'static str,
     mode: &'static str,
     status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage: Option<storage::Snapshot>,
     checks: Vec<Check>,
 }
 
@@ -64,6 +66,7 @@ impl Report {
             scope: "host",
             mode: if full { "full" } else { "quick" },
             status: "ready",
+            storage: None,
             checks: Vec::new(),
         }
     }

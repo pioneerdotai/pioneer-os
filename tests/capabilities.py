@@ -85,8 +85,19 @@ for service in data["services"].values():
     assert os.access(service["path"], os.X_OK) and service["version"]
 
 storage = data["storage"]
-assert storage["agent_home"] == account.pw_dir
-assert os.access(storage["workspaces"], os.W_OK)
+assert storage["agent_home"] == account.pw_dir == "/var/lib/pioneer-home"
+assert storage["workdir"] == "/var/lib/pioneer-workdir"
+quota = storage["shared_quota"]
+assert quota["warning_percent"] == 80 and quota["critical_percent"] == 95
+assert quota["gateway_tmpfs_percent"] == 10
+expected = {"apps", "apps-runtime", "app-executions", "app-render", "plugins", "artifacts",
+            "models", "downloads", "package-delivery", "skills", "cli-runtime", "cache",
+            "html-preview", "previews"}
+assert set(quota["directories"]) == {storage["agent_home"], storage["workdir"]} | {
+    "/var/lib/pioneer/" + name for name in expected
+}
+assert all(os.access(path, os.W_OK) for path in quota["directories"])
+assert os.access(storage["workdir"], os.W_OK)
 assert storage["project_quotas_configured"]
 assert storage["disk_filesystems"] == {"/": "xfs", "/boot": "ext4", "/boot/efi": "vfat"}
 print(f"PioneerOS host inventory readable by pioneer, {len(tools)} commands")

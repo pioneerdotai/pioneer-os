@@ -91,6 +91,7 @@ dependencies = [
  "nix",
  "serde",
  "serde_json",
+ "storage",
  "tempfile",
 ]
 
@@ -298,6 +299,20 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "storage"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "core",
+ "libc",
+ "linux-raw-sys",
+ "nix",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ use crate::{
     report::{Report, Severity::Required},
 };
 use anyhow::{Result, ensure};
-use os_core::{MSB, MSB_CONFIG, WORKSPACES};
+use os_core::{MSB, MSB_CONFIG, WORKDIR};
 use std::{
     fs,
     os::unix::fs::symlink,
@@ -14,7 +14,7 @@ use std::{
 use tempfile::Builder;
 
 fn workspace() -> Result<String> {
-    let temp = Builder::new().prefix(".doctor-").tempdir_in(WORKSPACES)?;
+    let temp = Builder::new().prefix(".doctor-").tempdir_in(WORKDIR)?;
     let file = temp.path().join("probe");
     fs::write(&file, b"pioneer")?;
     ensure!(fs::read(&file)? == b"pioneer", Problem("Readback mismatch"));
@@ -150,7 +150,7 @@ fn microvm() -> Result<String> {
 
 pub fn check(report: &mut Report) {
     report.probe(
-        "workspace.io",
+        "workdir.io",
         Required,
         "Check available space, permissions and quota limits.",
         workspace,

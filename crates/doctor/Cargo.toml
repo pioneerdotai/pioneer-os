@@ -12,3 +12,4 @@ os_core.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 tempfile.workspace = true
+storage = { path = "../storage" }

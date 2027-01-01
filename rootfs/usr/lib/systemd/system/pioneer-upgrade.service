@@ -1,0 +1,10 @@
+[Unit]
+Description=Stage a PioneerOS update with the system disk reserve
+Requires=pioneer-storage.service
+After=pioneer-storage.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pioneer/storage upgrade
+SuccessExitStatus=75

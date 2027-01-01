@@ -149,10 +149,10 @@ def storage(kargs):
             filesystems[payload["mountpoint"]] = payload["type"]
 
     home = pwd.getpwnam("pioneer").pw_dir
-    workspaces = "/var/lib/pioneer-workspaces"
+    workdir = "/var/lib/pioneer-workdir"
     entries = Path("/usr/lib/tmpfiles.d/pioneer.conf").read_text().splitlines()
     dirs = {fields[1] for line in entries if (fields := line.split()) and fields[0] == "d"}
-    if not {home, workspaces} <= dirs:
+    if not {home, workdir} <= dirs:
         raise ValueError("Missing PioneerOS agent directories in tmpfiles")
 
     return {
@@ -161,7 +161,8 @@ def storage(kargs):
             filesystems["/"] == "xfs" and "prjquota" in kargs.get("rootflags", "").split(",")
         ),
         "agent_home": home,
-        "workspaces": workspaces,
+        "workdir": workdir,
+        "shared_quota": json.loads(command("/usr/libexec/pioneer/storage", "policy")),
     }
 
 

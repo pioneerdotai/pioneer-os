@@ -16,7 +16,7 @@ test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
 grep -w memory /sys/fs/cgroup/cgroup.controllers
 test "$(systemctl show -p LoadState --value bootc-generic-growpart.service)" = masked
-for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-platform-check pioneer-provision pioneer-postgres pioneer-kividb pioneer-livekit; do
+for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-storage pioneer-platform-check pioneer-provision pioneer-postgres pioneer-kividb pioneer-livekit; do
     systemctl is-active --quiet "$unit"
     echo "$unit active"
 done
@@ -76,8 +76,11 @@ else
 fi
 xfs_quota -x -c 'state -p' | tee /tmp/quota-state
 grep -Eq 'Enforcement: +ON' /tmp/quota-state
+systemctl is-active --quiet pioneer-storage-refresh.timer
+systemctl start pioneer-storage-refresh.service
+test "$(getent passwd pioneer | cut -d: -f6)" = /var/lib/pioneer-home
 sshd -T | grep -x 'authenticationmethods publickey'
-for dir in pioneer pioneer-agents pioneer-workspaces pioneer-postgres/data pioneer-livekit pioneer-kividb; do
+for dir in pioneer pioneer-home pioneer-workdir pioneer-postgres/data pioneer-livekit pioneer-kividb; do
     owner=pioneer
     case "$dir" in
         pioneer-postgres/data) owner=postgres ;;
@@ -85,6 +88,10 @@ for dir in pioneer pioneer-agents pioneer-workspaces pioneer-postgres/data pione
         pioneer-kividb) owner=kividb ;;
     esac
     test "$(stat -c %U:%G:%a /var/lib/"$dir")" = "$owner:$owner:700"
+    # A 10 GiB bare image may have no agent allowance after the reserve.
+    if [[ "$2" = original && ( "$dir" = pioneer-home || "$dir" = pioneer-workdir ) ]]; then
+        continue
+    fi
     marker="/var/lib/$dir/.boot-proof"
     if [ "$1" = first ]; then
         runuser -u "$owner" -- sh -ec 'cat /etc/machine-id /proc/sys/kernel/random/boot_id > "$1"' sh "$marker"

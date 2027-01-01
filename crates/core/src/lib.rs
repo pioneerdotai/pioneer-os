@@ -3,7 +3,8 @@ use anyhow::{Context, Result, ensure};
 use nix::unistd::{AccessFlags, access};
 use serde_json::Value;
 use std::{
-    fs, io,
+    fs::{self, File},
+    io,
     net::{Ipv4Addr, TcpStream},
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
     path::Path,
@@ -13,7 +14,7 @@ use std::{
 
 pub const MSB: &str = "/usr/libexec/pioneer/msb/msb";
 pub const MSB_CONFIG: &str = "/usr/libexec/pioneer/msb/gateway.json";
-pub const WORKSPACES: &str = "/var/lib/pioneer-workspaces";
+pub const WORKDIR: &str = "/var/lib/pioneer-workdir";
 
 pub fn selinux() -> Result<()> {
     ensure!(
@@ -76,7 +77,7 @@ pub fn microsandbox() -> Result<()> {
             .args(["-k", "1", "5", MSB, "--version"])
             .env_clear()
             .env("PATH", "/usr/bin")
-            .env("HOME", "/var/lib/pioneer-agents")
+            .env("HOME", "/var/lib/pioneer-home")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

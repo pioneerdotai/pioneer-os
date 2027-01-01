@@ -19,7 +19,7 @@ def run(*args):
     ).strip()
 
 
-with tempfile.TemporaryDirectory(dir="/var/lib/pioneer-workspaces") as directory:
+with tempfile.TemporaryDirectory(dir="/var/lib/pioneer-workdir") as directory:
     work = Path(directory)
     env = {
         "PATH": "/usr/local/bin:/usr/bin",

@@ -13,7 +13,7 @@ use std::{
 const HELP: &str = "Usage: pioneer-os-doctor [--json] [--full]
 Check PioneerOS as pioneer (root drops privileges). No Gateway required.
 --json   Emit a versioned report for automation
---full   Also write a temporary workspace file, exercise tools, render a
+--full   Also write a temporary file in the working directory, exercise tools, render a
          local page and run a disposable 512 MiB microVM
 Exit: 0 ready, 1 degraded, 2 blocked, 64 invalid arguments";
 

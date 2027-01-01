@@ -57,14 +57,19 @@ pass the same `--session` on every command and close only that session.
 
 ## Files and resources
 
-- Keep projects under `/var/lib/pioneer-workspaces`. Treat the agent home
-  at `/var/lib/pioneer-agents` as shared. Avoid changing global tool settings.
+- Keep working files under `/var/lib/pioneer-workdir`. Treat the agent home
+  at `/var/lib/pioneer-home` as shared. Avoid changing global tool settings.
 - Use `mktemp -d` for short-lived scratch files. Keep large intermediates in
-  the workspace. Gateway's private `/tmp` can disappear on service restart.
+  the working directory. Gateway's private `/tmp` can disappear on service restart.
 - Use the input and output paths supplied by Gateway. Treat `materialized`
   inputs as read-only and put deliverables in the assigned `output` directory.
   Keep credentials out of artifacts, logs and command arguments.
-- Check free space on the target filesystem before large writes. Start with
+- Before large writes, read `available_bytes` in `/run/pioneer-storage/status.json`
+  or `storage.available_bytes` from `pioneer-os-doctor --json`. The working
+  directory, home, app data, and artifacts share a limit. Moving data between
+  them does not free space. The OS budgets 5 GiB for services. The counters
+  refresh every 30 seconds. Handle a failed write even after checking them.
+  Gateway's temporary filesystem is separate and capped at 10% of RAM. Start with
   modest parallelism. After a memory kill, reduce workers. On a full disk,
   remove only your own disposable files and recheck available space.
 

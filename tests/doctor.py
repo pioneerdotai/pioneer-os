@@ -6,7 +6,7 @@ import subprocess
 
 
 doctor = "/usr/bin/pioneer-os-doctor"
-helpers = ("check", "grow-storage", "init-postgres", "provision", "wait-listener")
+helpers = ("check", "grow-storage", "storage", "init-postgres", "provision", "wait-listener")
 for binary in [Path(doctor), *(Path("/usr/libexec/pioneer") / name for name in helpers)]:
     with binary.open("rb") as handle:
         assert handle.read(4) == b"\x7fELF", binary
@@ -28,6 +28,10 @@ def report(result, mode, blocked=False):
     assert data["mode"] == mode
     assert data["status"] in (("blocked",) if blocked else ("ready", "degraded")), data
     assert result.returncode == {"ready": 0, "degraded": 1, "blocked": 2}[data["status"]]
+    storage = data["storage"]
+    assert storage["project_id"] == 41001 and storage["reserve_bytes"] == 5 * 1024**3
+    assert storage["available_bytes"] <= storage["limit_bytes"] - storage["used_bytes"]
+    assert storage["level"] == "ok"
     checks = {check["id"]: check for check in data["checks"]}
     assert len(checks) == len(data["checks"])
     for check in checks.values():
@@ -41,11 +45,11 @@ assert invoke("--invalid").returncode == 64
 text = invoke()
 assert text.returncode in (0, 1) and "Result: " in text.stdout, text.stdout
 quick = report(invoke("--json"), "quick")
-for name in ("system.image", "system.boot", "tools.available", "workspace.access",
+for name in ("system.image", "system.boot", "tools.available", "workdir.access", "disk.shared_quota", "disk.reserve", "disk.coverage",
              "security.landlock", "security.selinux", "disk.project_quotas", "isolation.kvm",
              "isolation.microsandbox", "service.postgres", "service.kividb", "service.livekit"):
     assert quick[name]["status"] == "pass", quick[name]
-deep = {"workspace.io", "browser.render", "isolation.microvm", "tools.agent-browser",
+deep = {"workdir.io", "browser.render", "isolation.microvm", "tools.agent-browser",
         "tools.playwright", "tools.git", "tools.python", "tools.node"}
 assert not deep.intersection(quick)
 full = report(invoke("--full", "--json", prefix=("runuser", "-u", "pioneer", "--")), "full")

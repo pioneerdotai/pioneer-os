@@ -1,7 +1,7 @@
 [Unit]
 Description=Check PioneerOS execution requirements
-Requires=pioneer-grow-storage.service
-After=systemd-tmpfiles-setup.service systemd-modules-load.service
+Requires=pioneer-storage.service
+After=pioneer-storage.service systemd-tmpfiles-setup.service systemd-modules-load.service
 
 [Service]
 Type=oneshot

@@ -16,7 +16,7 @@ RUN set -eu; \
     cargo build --locked --release --workspace; \
     cd target/release; \
     install -Dm0755 doctor /out/usr/bin/pioneer-os-doctor; \
-    install -Dm0755 -t /out/usr/libexec/pioneer check grow-storage provision wait-listener init-postgres
+    install -Dm0755 -t /out/usr/libexec/pioneer check grow-storage storage provision wait-listener init-postgres
 
 FROM base
 LABEL org.opencontainers.image.title="PioneerOS" \
@@ -122,7 +122,7 @@ RUN set -eux; \
     modules=$(dirname "$1"); \
     dracut --force --no-hostonly --kver "${modules##*/}" "$modules/initramfs.img"; \
     systemctl mask bootc-generic-growpart.service; \
-    systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service; \
+    systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service pioneer-storage-refresh.timer; \
     systemctl enable pioneer-postgres.service pioneer-kividb.service pioneer-livekit.service
 
 # Inventory the finished host image. Keep the generator out of the booted OS.

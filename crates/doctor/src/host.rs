@@ -11,7 +11,7 @@ use nix::{
     sys::statvfs::statvfs,
     unistd::{AccessFlags, access, getuid},
 };
-use os_core::WORKSPACES;
+use os_core::WORKDIR;
 use serde_json::Value;
 use std::{
     fs,
@@ -43,7 +43,77 @@ fn enforced(options: &str) -> bool {
         && !flags.any(|flag| matches!(flag, "noquota" | "pqnoenforce" | "prjquotaoff"))
 }
 
+fn shared_quota(report: &mut Report) {
+    let mut sample = None;
+    report.probe(
+        "disk.shared_quota",
+        Required,
+        "Inspect pioneer-storage and pioneer-storage-refresh. Check project inheritance.",
+        || {
+            let data = storage::inspect()?;
+            let detail = format!(
+                "{} directories, {} of {} bytes used, {} available, {} bytes on filesystem",
+                data.directories.len(),
+                data.used_bytes,
+                data.limit_bytes,
+                data.available_bytes,
+                data.total_bytes
+            );
+            sample = Some(data);
+            Ok(detail)
+        },
+    );
+    let Some(data) = sample else {
+        return;
+    };
+    report.probe(
+        "disk.reserve",
+        Required,
+        "Expand the disk or release unneeded files to restore the reserve.",
+        || {
+            ensure!(
+                data.free_bytes >= data.reserve_bytes,
+                Problem("Less than 5 GiB free")
+            );
+            Ok(format!(
+                "{} bytes free, {} reserved for services",
+                data.free_bytes, data.reserve_bytes
+            ))
+        },
+    );
+    let severity = if data.level == "full" {
+        Required
+    } else {
+        Advisory
+    };
+    report.probe(
+        "disk.pressure",
+        severity,
+        "Remove disposable files or expand storage. Moving between shared roots will not help.",
+        || match data.level.as_str() {
+            "ok" => Ok("below 80%".into()),
+            "warning" => anyhow::bail!(Problem("Warning at 80% or more")),
+            "critical" => anyhow::bail!(Problem("Critical at 95% or more")),
+            _ => anyhow::bail!(Problem("Shared quota exhausted")),
+        },
+    );
+    report.probe(
+        "disk.coverage",
+        Advisory,
+        "Classify new Gateway directories in the PioneerOS storage policy.",
+        || {
+            ensure!(
+                data.unclassified_directories == 0,
+                Problem("Unclassified Gateway directories")
+            );
+            Ok("all top-level directories classified".into())
+        },
+    );
+    report.storage = Some(data);
+}
+
 fn storage(report: &mut Report) {
+    shared_quota(report);
     for (id, target, kind) in [
         ("disk.boot", "/boot", "ext4"),
         ("disk.efi", "/boot/efi", "vfat"),
@@ -85,17 +155,17 @@ fn storage(report: &mut Report) {
         },
     );
     report.probe(
-        "workspace.access",
+        "workdir.access",
         Required,
-        "Check the owner and mode of the pioneer workspace directory.",
+        "Check the owner and mode of the pioneer working directory.",
         || {
-            let meta = fs::symlink_metadata(WORKSPACES)?;
+            let meta = fs::symlink_metadata(WORKDIR)?;
             ensure!(
                 meta.is_dir() && meta.uid() == getuid().as_raw() && meta.mode() & 0o7777 == 0o700,
-                Problem("Invalid workspace")
+                Problem("Invalid working directory")
             );
             access(
-                WORKSPACES,
+                WORKDIR,
                 AccessFlags::R_OK | AccessFlags::W_OK | AccessFlags::X_OK,
             )?;
             Ok("private and writable".into())
@@ -362,6 +432,8 @@ pub fn check(report: &mut Report) {
     );
     for unit in [
         "pioneer-grow-storage.service",
+        "pioneer-storage.service",
+        "pioneer-storage-refresh.timer",
         "pioneer-platform-check.service",
         "pioneer-provision.service",
     ] {

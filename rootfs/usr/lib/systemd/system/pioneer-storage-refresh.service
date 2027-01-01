@@ -1,0 +1,12 @@
+[Unit]
+Description=Adjust Pioneer quota to current disk capacity and system usage
+Requires=pioneer-storage.service
+After=pioneer-storage.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/pioneer/storage refresh
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
