@@ -30,7 +30,7 @@ microVM, use the guest's own paths and tools.
 
 ## Browse and render
 
-Before using `agent-browser`, load and follow Pioneer Browser if available
+Use `agent-browser` first for browser tasks. Load Pioneer Browser if available
 for this turn.
 
 - **Native Pioneer** — find `pioneer/browser` in Skills. Call `read_skill`
@@ -46,11 +46,14 @@ If the skill is absent, use permitted tools directly. Never guess a path
 or reuse a previous turn's selection. Choose one unique session per task,
 pass the same `--session` on every command and close only that session.
 
-- Playwright and `agent-browser` share headless Chromium. Skip installation and
-  keep the sandbox enabled. Report launch failures.
-- Use `playwright screenshot "$url" page.png` or `playwright pdf "$url" page.pdf`.
-- In Node, load `const { chromium } = require('/usr/libexec/pioneer/playwright')`
-  and use `await chromium.launch({ executablePath: '/usr/bin/chromium', chromiumSandbox: true })`.
+- The installed `agent-browser` launches system Chromium with its sandbox
+  enabled. Skip installation. Report launch failures and access denials.
+- Capture the current page with `agent-browser --session "$session" screenshot page.png`
+  or `agent-browser --session "$session" pdf page.pdf` using the same session.
+- Only use Playwright or direct Chromium control for an operation that
+  `agent-browser` cannot perform. If needed, load Playwright in Node with
+  `const { chromium } = require('/usr/libexec/pioneer/playwright')` and use
+  `await chromium.launch({ executablePath: '/usr/bin/chromium', chromiumSandbox: true })`.
   Close the browser in `finally`.
 - Use CSS families `Inter`, `Geist` and `Geist Mono`. Check the full list with
   `jq '.fonts.families' /usr/share/pioneer-os/capabilities.json`.
