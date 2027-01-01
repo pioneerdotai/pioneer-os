@@ -43,12 +43,15 @@ incur charges. Use a test account or a dedicated test region.
    sudo cloud-init status --wait --long
    sudo systemctl is-active pioneer-platform-check pioneer-postgres pioneer-kividb pioneer-livekit
    sudo systemctl --failed
-   lsblk
+   lsblk -f
+   findmnt -M /boot
+   findmnt -M /boot/efi
    df -h /var
    getenforce
 
-   Expect four active lines, no failed units, an NVMe disk, the expanded
-   filesystem and Enforcing. Reboot and check again. If a unit fails use
+   Expect four active lines, no failed units, ext4 on /boot, VFAT on
+   /boot/efi, expanded XFS storage on NVMe and SELinux Enforcing.
+   Reboot and check again. If a unit fails use
    sudo journalctl -b -u UNIT --no-pager. Never paste credential files.
    For an SSH failure inspect the EC2 system log and the security group.
 

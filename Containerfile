@@ -20,7 +20,7 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     dnf -y --setopt=install_weak_deps=False install \
       NetworkManager chrony openssh-server cloud-init cloud-utils-growpart \
       python3 shadow-utils sudo selinux-policy-targeted policycoreutils \
-      xfsprogs util-linux kmod procps-ng iproute /run/assets/nono.rpm /run/assets/pg-*.rpm; \
+      e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/nono.rpm /run/assets/pg-*.rpm; \
     dnf clean all; \
     install -d /usr/libexec/pioneer/msb; \
     install -m 0755 /run/assets/msb /run/assets/agentd /usr/libexec/pioneer/msb/; \
