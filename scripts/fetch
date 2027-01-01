@@ -24,3 +24,10 @@ tar -xzf kividb.tar.gz kividb/{kividb,NOTICE,LICENSE}
 fetch https://github.com/livekit/livekit/releases/download/v1.13.11/livekit_1.13.11_linux_amd64.tar.gz livekit.tar.gz 1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb
 mkdir -p livekit
 tar -xzf livekit.tar.gz -C livekit livekit-server LICENSE
+
+# Standalone x86_64 tools outside Fedora. Use Bun's baseline CPU target
+# so launching it does not depend on AVX2 in a virtual machine.
+fetch https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64-baseline.zip bun.zip 95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d
+fetch https://raw.githubusercontent.com/oven-sh/bun/bun-v1.5.0/LICENSE.md bun.LICENSE 16f24303cf09bbea532339982d76693e126fc8baa86238279419fa86926eb1ff
+fetch https://github.com/Schniz/fnm/releases/download/v1.39.0/fnm-linux.zip fnm.zip 7807664f39d39fc518da1c35ba0181e4b3267603c4b1dedeb4b5fc6ae440a224
+fetch https://raw.githubusercontent.com/Schniz/fnm/v1.39.0/LICENSE fnm.LICENSE 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986

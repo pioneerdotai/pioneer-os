@@ -59,6 +59,10 @@ if [[ "$2" = ec2 ]]; then
 fi
 slack=$((capacity - start - sectors))
 echo "Disk $capacity sectors, data $sectors sectors, tail $slack sectors, XFS $fs_bytes bytes"
+if [[ "$2" = original && "$1" = first ]]; then
+    echo "First boot on the original image disk (MiB)"
+    df -BM --output=target,size,used,avail /boot/efi /boot /var
+fi
 # Allow GPT metadata, alignment padding and the internal XFS log.
 (( slack >= 0 && slack <= 4096 ))
 (( fs_bytes >= sectors * 512 * 95 / 100 ))

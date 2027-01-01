@@ -15,6 +15,32 @@ microVM, use the guest's own paths and tools.
 - Choose noninteractive commands with bounded waits. No local operator is
   watching for password prompts, desktop dialogs or browser sign-ins.
 
+## Use the host tools
+
+- Look up a command with `jq '.tools["rg"]' /usr/share/pioneer-os/capabilities.json`.
+  The inventory describes the image. Check task permissions separately.
+- For Python, use the project's environment or create a local `.venv` with
+  `uv venv --python /usr/bin/python3`. System Python includes Pillow and PyYAML.
+- Use the project's lockfile and package manager. For a pnpm project, start
+  with `pnpm install --frozen-lockfile`. Keep dependencies local. Avoid global
+  installs and changes to the shared shell profile or default Node version.
+- For document conversion use `libreoffice --headless` with a per-task profile
+  (`-env:UserInstallation=file://$(mktemp -d)`) to avoid sharing a running
+  instance. Check `ffmpeg -encoders` before choosing a media output format.
+
+## Browse and render
+
+- Use `playwright screenshot "$url" page.png` or `playwright pdf "$url" page.pdf`.
+  Both use the system headless Chromium. No browser download or display is needed.
+- For interactive work, choose a unique session per task. Run
+  `agent-browser --session "$session" open "$url"`, reuse that session for
+  `snapshot -i` and actions, then run `agent-browser --session "$session" close`.
+- In Node, load `const { chromium } = require('/usr/libexec/pioneer/playwright')`
+  and use `await chromium.launch({ executablePath: '/usr/bin/chromium', chromiumSandbox: true })`.
+  Close the browser in `finally`. Report sandbox failures and keep isolation enabled.
+- Use CSS families `Inter`, `Geist` and `Geist Mono`. Check the full list with
+  `jq '.fonts.families' /usr/share/pioneer-os/capabilities.json`.
+
 ## Files and resources
 
 - Keep projects under `/var/lib/pioneer-workspaces`. Treat the agent home

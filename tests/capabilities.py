@@ -20,11 +20,31 @@ assert data["system"]["architecture"] == platform.machine()
 
 tools = data["tools"]
 search_path = "/usr/local/bin:/usr/bin"
-for name in ("bash", "python3", "msb", "rpm", "bootc"):
+required = """
+bash python3 msb rpm bootc
+git gh git-lfs delta lazygit tig diff cmp diff3 patch cloc tokei
+rg fd tree file rsync col colcrt colrm column hexdump look ul whereis
+find xargs cp mv ls sort grep sed gawk jq yq sqlite3 bc psql
+tar gzip bzip2 xz zstd zip unzip 7z
+curl wget ssh scp sftp dig nslookup host ip ss ping openssl
+python pip pip3 uv node npm npx pnpm bun bunx fnm vp
+chromium playwright agent-browser fc-cache fc-list fc-match
+gcc g++ make ld ar clang cmake ninja pkg-config rustc cargo rustfmt cargo-clippy go gofmt just
+ffmpeg ffprobe magick yt-dlp pdftotext pdftoppm pdfinfo pdfimages
+libreoffice soffice oowriter oocalc ooimpress
+btop htop ps top free vmstat lsof strace time hyperfine tmux lsblk
+""".split()
+for name in required:
+    assert name in tools, f"Missing command in capabilities.json: {name}"
     assert tools[name]["path"] == shutil.which(name, path=search_path), name
     assert tools[name]["version"], name
-assert "nono" not in tools
-assert "python3" in data["runtimes"]
+assert not {"nono", "claude", "codex", "opencode", "t3", "tailscale", "Xvnc", "Xvfb"} & tools.keys()
+assert {"python3", "node", "bun", "go"} <= set(data["runtimes"])
+assert tools["bunx"]["version"] == tools["bun"]["version"]
+assert tools["psql"]["version"].split(".")[0] == data["services"]["postgresql"]["version"].split(".")[0]
+assert all(data["python_packages"][name] for name in ("Pillow", "PyYAML"))
+for direction in ("encode", "decode"):
+    assert "ffv1" in data["ffmpeg_codecs"][direction]
 assert tools["python3"]["version"] == subprocess.check_output(
     ["rpm", "-qf", "--qf", "%{VERSION}", os.path.realpath(tools["python3"]["path"])],
     text=True, timeout=15,
@@ -35,8 +55,24 @@ for name, group in (
     ("node", data["runtimes"]),
     ("chromium", data["browser"]["binaries"]),
     ("agent-browser", data["browser"]["automation"]),
+    ("playwright", data["browser"]["automation"]),
 ):
     assert (name in group) == bool(shutil.which(name, path=search_path)), name
+
+browser = data["browser"]
+assert browser["headless"] and browser["executable_path"] == tools["chromium"]["path"]
+assert tools["chromium"]["package"] == "chromium-headless"
+module = Path(browser["playwright_module"])
+assert json.loads((module / "package.json").read_text())["version"] == tools["playwright"]["version"]
+families = data["fonts"]["families"]
+assert families == sorted(set(families))
+required_fonts = {
+    "Inter", "Geist", "Geist Mono", "Noto Sans", "Noto Serif", "Noto Sans Mono",
+    "Noto Color Emoji", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC",
+    "Noto Sans CJK TC", "Noto Sans CJK HK", "Liberation Sans", "Liberation Serif",
+    "Liberation Mono", "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono", "Unifont",
+}
+assert not (missing := required_fonts.difference(families)), missing
 
 isolation = data["isolation"]
 assert isolation["landlock_configured"] and isolation["selinux_enforcing_configured"]

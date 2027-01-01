@@ -1,0 +1,8 @@
+{
+  "name": "pioneer-os-browser",
+  "private": true,
+  "dependencies": {
+    "@agent-browser/cli-linux-x64-gnu": "0.45.1",
+    "playwright": "1.65.1"
+  }
+}

@@ -20,8 +20,33 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     dnf -y --setopt=install_weak_deps=False install \
       NetworkManager wireless-regdb chrony openssh-server cloud-init cloud-utils-growpart \
       python3 python3-pyyaml shadow-utils sudo selinux-policy-targeted policycoreutils \
-      e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/pg-*.rpm; \
+      e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/pg-*.rpm \
+      git gh git-lfs git-delta lazygit tig diffutils patch cloc tokei \
+      ripgrep fd-find tree file rsync findutils coreutils grep sed gawk \
+      jq yq sqlite bc tar gzip bzip2 xz zstd zip unzip 7zip \
+      curl wget2-wget openssh-clients bind-utils iputils openssl ca-certificates \
+      python-unversioned-command python3-pip python-pip-wheel python3-pillow python3-devel uv \
+      nodejs24-bin nodejs24-npm-bin pnpm \
+      chromium-headless fontconfig \
+      google-noto-sans-vf-fonts google-noto-serif-vf-fonts google-noto-sans-mono-vf-fonts \
+      google-noto-color-emoji-fonts google-noto-sans-cjk-vf-fonts \
+      liberation-sans-fonts liberation-serif-fonts liberation-mono-fonts \
+      dejavu-sans-fonts dejavu-serif-fonts dejavu-sans-mono-fonts unifont-fonts \
+      rsms-inter-fonts vercel-geist-vf-fonts vercel-geist-mono-vf-fonts \
+      gcc gcc-c++ make glibc-devel binutils clang cmake ninja-build pkgconf-pkg-config \
+      libsecret-devel rust cargo rustfmt clippy golang just \
+      ffmpeg-free ImageMagick yt-dlp poppler-utils \
+      libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-filters \
+      btop htop lsof strace time hyperfine tmux; \
     dnf clean all; \
+    if [ ! -e /usr/bin/psql ]; then ln -s /usr/pgsql-19/bin/psql /usr/bin/psql; fi; \
+    test /usr/bin/psql -ef /usr/pgsql-19/bin/psql; \
+    unzip -p /run/assets/bun.zip '*/bun' > /usr/bin/bun; \
+    unzip -p /run/assets/fnm.zip fnm > /usr/bin/fnm; \
+    chmod 0755 /usr/bin/bun /usr/bin/fnm; \
+    ln -s bun /usr/bin/bunx; \
+    install -Dm0644 /run/assets/bun.LICENSE /usr/share/licenses/bun/LICENSE.md; \
+    install -Dm0644 /run/assets/fnm.LICENSE /usr/share/licenses/fnm/LICENSE; \
     install -d /usr/libexec/pioneer/msb; \
     install -m 0755 /run/assets/msb /run/assets/agentd /usr/libexec/pioneer/msb/; \
     install -m 0644 /run/assets/libkrunfw.so /usr/libexec/pioneer/msb/; \
@@ -31,12 +56,38 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     install -D -m 0644 -t /usr/share/licenses/livekit /run/assets/livekit/LICENSE; \
     command -v growpart; command -v sfdisk; command -v xfs_growfs
 
+# Bundle the CLI and its native bindings without installing user-level Node
+# shims, running package lifecycle scripts or downloading tools at first boot.
+COPY tools/vite-plus/package*.json /usr/libexec/pioneer/vite-plus/
+RUN set -eux; \
+    cd /usr/libexec/pioneer/vite-plus; \
+    npm ci --include=optional --ignore-scripts --no-audit --no-fund --cache=/run/vp-cache; \
+    rm -rf /run/vp-cache; \
+    ln -s "$PWD/node_modules/vite-plus/bin/vp" /usr/bin/vp
+
+# Playwright's screenshot and PDF commands look up the shell by revision.
+# Point that entry at Fedora's Chromium so both clients use the same RPM.
+COPY tools/browser/package*.json /usr/libexec/pioneer/browser/
+RUN set -eux; \
+    cd /usr/libexec/pioneer/browser; \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund --cache=/run/browser-cache; \
+    rm -rf /run/browser-cache; \
+    chmod 0755 node_modules/@agent-browser/cli-linux-x64-gnu/bin/agent-browser; \
+    ln -s "$PWD/node_modules/playwright" /usr/libexec/pioneer/playwright; \
+    revision=$(jq -er '.browsers[] | select(.name == "chromium-headless-shell").revision' node_modules/playwright-core/browsers.json); \
+    shell_dir="browsers/chromium_headless_shell-$revision/chrome-headless-shell-linux64"; \
+    mkdir -p "$shell_dir"; \
+    ln -s /usr/bin/chromium "$shell_dir/chrome-headless-shell"
+
 COPY --from=policy /policy/pioneer.pp /usr/share/selinux/packages/pioneer.pp
 COPY rootfs/ /
 COPY VERSION /usr/lib/pioneer-os-version
 # The Fedora VM fallback would resize partitions before our layout checks.
 RUN set -eux; \
     chmod 0755 /usr/libexec/pioneer /usr/libexec/pioneer/msb; \
+    chmod 0755 /usr/bin/chromium /usr/bin/playwright /usr/bin/agent-browser; \
+    test -x /usr/lib64/chromium-browser/headless_shell; \
+    fc-cache --system-only; \
     chmod 0644 /usr/libexec/pioneer/msb/gateway.json; \
     semodule -i /usr/share/selinux/packages/pioneer.pp; \
     install -d /etc/sysusers.d; \

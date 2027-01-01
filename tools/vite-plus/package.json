@@ -1,0 +1,7 @@
+{
+  "name": "pioneer-os-vite-plus",
+  "private": true,
+  "dependencies": {
+    "vite-plus": "1.12.0"
+  }
+}

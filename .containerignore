@@ -10,3 +10,13 @@
 !scripts/
 scripts/*
 !scripts/generate-capabilities.py
+!tools/
+tools/*
+!tools/vite-plus/
+tools/vite-plus/*
+!tools/vite-plus/package.json
+!tools/vite-plus/package-lock.json
+!tools/browser/
+tools/browser/*
+!tools/browser/package.json
+!tools/browser/package-lock.json

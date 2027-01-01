@@ -5,6 +5,7 @@ Runtime and browser lists refer to keys in tools. A null version means that
 the executable exists without RPM metadata or a known version probe.
 """
 
+from importlib.metadata import version as distribution_version
 import json
 import os
 from pathlib import Path
@@ -22,9 +23,11 @@ UNITS = Path("/usr/lib/systemd/system")
 MSB = Path("/usr/libexec/pioneer/msb")
 # Keep lookup order in sync with pioneer-gateway.service.
 BIN_DIRS = (Path("/usr/local/bin"), Path("/usr/bin"))
-RUNTIMES = ("python3", "node", "bun", "deno", "ruby", "perl", "java", "php", "lua")
+RUNTIMES = ("python3", "node", "bun", "go", "deno", "ruby", "perl", "java", "php", "lua")
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "firefox")
 AUTOMATION = ("agent-browser", "chromedriver", "geckodriver", "playwright")
+PLAYWRIGHT = Path("/usr/libexec/pioneer/playwright")
+AGENT_BROWSER = Path("/usr/libexec/pioneer/browser/node_modules/@agent-browser/cli-linux-x64-gnu")
 
 
 def command(*args, stderr=None):
@@ -37,8 +40,9 @@ def command(*args, stderr=None):
 def binary_version(path):
     # Only invoke known image components. Arbitrary commands can have side
     # effects even when passed --version. Never copy raw output into the image.
-    output = command(str(path), "--version", stderr=subprocess.STDOUT)
-    match = re.search(r"\b[vV]?(\d+\.\d+(?:\.\d+)*(?:[-+][\w.-]+)?)", output)
+    flag = "version" if Path(path).name == "go" else "--version"
+    output = command(str(path), flag, stderr=subprocess.STDOUT)
+    match = re.search(r"\b(?:[vV]|go)?(\d+\.\d+(?:\.\d+)*(?:[-+][\w.-]+)?)", output)
     if not match:
         raise ValueError(f"Cannot determine version of {path}")
     return match[1]
@@ -56,6 +60,9 @@ def installed_tools():
                 commands.setdefault(path.name, str(path))
 
     targets = {path: os.path.realpath(path) for path in commands.values()}
+    # The Chromium launcher is ours. Read the shell's RPM version without
+    # starting a browser as root on the builder.
+    targets["/usr/bin/chromium"] = "/usr/lib64/chromium-browser/headless_shell"
     wanted = set(targets) | set(targets.values())
     files = command("rpm", "-qa", "--qf", r"[%{FILENAMES}\t%{=NAME}\t%{=VERSION}\n]")
     owners = {}
@@ -70,10 +77,41 @@ def installed_tools():
         info = {"path": path, "version": None}
         if owner:
             info["package"], info["version"] = owner
-        elif name in RUNTIMES + BROWSERS + AUTOMATION:
+        elif name in ("agent-browser", "playwright"):
+            module = AGENT_BROWSER if name == "agent-browser" else PLAYWRIGHT
+            info["version"] = json.loads((module / "package.json").read_text())["version"]
+        elif name == "vp":
+            package = Path(targets[path]).parent.parent / "package.json"
+            info["version"] = json.loads(package.read_text())["version"]
+        elif name in RUNTIMES + BROWSERS + AUTOMATION or name == "fnm":
             info["version"] = binary_version(path)
         tools[name] = info
+    # bunx selects a different subcommand by argv[0]. Never run it to
+    # discover a version, as it can resolve and download an npm package.
+    if "bunx" in tools and "bun" in tools and os.path.samefile(
+        tools["bunx"]["path"], tools["bun"]["path"]
+    ):
+        tools["bunx"]["version"] = tools["bun"]["version"]
     return tools
+
+
+def font_families():
+    # Fontconfig lists aliases and localized names for each installed face.
+    listing = command("fc-list", "--format", r"%{family}\n")
+    return sorted({name.strip() for line in listing.splitlines()
+                   for name in line.split(",") if name.strip()})
+
+
+def ffmpeg_codecs():
+    # Record the compiled codec names, not device availability on the builder.
+    table = command("/usr/bin/ffmpeg", "-hide_banner", "-codecs")
+    codecs = re.findall(r"^ +([D.])([E.])[VASDT][I.][L.][S.]\s+(\S+)", table, re.MULTILINE)
+    if not codecs:
+        raise ValueError("Cannot read the FFmpeg codec table")
+    return {
+        "decode": sorted(name for decode, _, name in codecs if decode == "D"),
+        "encode": sorted(name for _, encode, name in codecs if encode == "E"),
+    }
 
 
 def microsandbox(tools):
@@ -152,7 +190,13 @@ def inventory():
         },
         "tools": tools,
         "runtimes": [name for name in RUNTIMES if name in tools],
+        "python_packages": {name: distribution_version(name) for name in ("Pillow", "PyYAML")},
+        "ffmpeg_codecs": ffmpeg_codecs(),
+        "fonts": {"families": font_families()},
         "browser": {
+            "headless": True,
+            "executable_path": tools["chromium"]["path"],
+            "playwright_module": str(PLAYWRIGHT),
             "binaries": [name for name in BROWSERS if name in tools],
             "automation": [name for name in AUTOMATION if name in tools],
         },

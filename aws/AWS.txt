@@ -1,4 +1,4 @@
-PioneerOS for Amazon EC2 | x86_64 | Stage 3 services, without Gateway
+PioneerOS for Amazon EC2 | x86_64 | Services and agent tools, without Gateway
 
 Use the importer and the RAW.ZST from the same ZIP. The importer streams
 the disk directly into an encrypted EBS snapshot and registers a private AMI.

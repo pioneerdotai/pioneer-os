@@ -97,6 +97,11 @@ boot() {
     fi
     remote "sudo -n bash -s -- $phase $layout" < scripts/guest
     remote 'cd / && sudo -n -u pioneer python3 -IB -' < tests/capabilities.py
+    if [[ "$phase" = first && "$layout" = original ]]; then
+        remote 'cd / && sudo -n timeout 180 unshare --net -- runuser -u pioneer -- python3 -IB -' < tests/tools.py
+        # Chromium DevTools and the local fixture need loopback only.
+        remote 'cd / && sudo -n timeout 120 unshare --net -- sh -c "ip link set lo up && exec runuser -u pioneer -- python3 -IB -"' < tests/browser.py
+    fi
     # SSH can disconnect while systemd powers the guest down. Require QEMU to exit.
     remote 'sudo -n systemctl poweroff --no-block' || [[ $? = 255 ]]
     timeout 90 tail --pid="$job" -f /dev/null
@@ -133,6 +138,7 @@ fi
 test "$(awk '{print $1}' "$tmp/"*.keys | sort -u | wc -l)" = 8
 echo "Boot, ext4 /boot, FAT32 /boot/efi, SSH, DNS, SELinux, XFS growth, project quotas, Landlock availability and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM offline as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
+echo "Host tool inventory, offline development tools, media and document conversion passed as pioneer." >> dist/platform.txt
 echo "PostgreSQL, KiviDB and LiveKit passed authentication, SELinux, crash recovery and reboot checks." >> dist/platform.txt
 echo "EC2 simulation passed: UEFI, NVMe, 30 GiB, IMDSv2, SSH, user data, ENA module load and reboot." >> dist/platform.txt
 cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw

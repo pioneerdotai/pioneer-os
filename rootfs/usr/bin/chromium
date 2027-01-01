@@ -1,0 +1,11 @@
+#!/bin/bash
+# Automation clients can add --no-sandbox by default. Keep the browser
+# sandbox enabled and let Chromium fail if the host cannot provide it.
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        --no-sandbox|--no-sandbox=*) continue ;;
+    esac
+    args+=("$arg")
+done
+exec /usr/lib64/chromium-browser/headless_shell "${args[@]}"

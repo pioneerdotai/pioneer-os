@@ -1,0 +1,3 @@
+#!/bin/sh
+export AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
+exec /usr/libexec/pioneer/browser/node_modules/@agent-browser/cli-linux-x64-gnu/bin/agent-browser "$@"
