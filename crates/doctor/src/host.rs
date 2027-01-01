@@ -1,0 +1,393 @@
+use crate::report::Problem;
+use crate::{
+    output,
+    report::{
+        Report,
+        Severity::{Advisory, Required},
+    },
+};
+use anyhow::{Context, Result, ensure};
+use nix::{
+    sys::statvfs::statvfs,
+    unistd::{AccessFlags, access, getuid},
+};
+use os_core::WORKSPACES;
+use serde_json::Value;
+use std::{
+    fs,
+    io::{Read, Write},
+    os::unix::fs::MetadataExt,
+    path::Path,
+    time::Duration,
+};
+
+fn active(unit: &str) -> Result<String> {
+    ensure!(
+        output("systemctl", &["is-active", unit])? == "active",
+        Problem("Inactive")
+    );
+    Ok("active".into())
+}
+
+fn mount(target: &str, kind: &str) -> Result<String> {
+    let actual = output("findmnt", &["-rn", "-M", target, "-o", "FSTYPE"])?;
+    ensure!(actual == kind, Problem("Unexpected filesystem"));
+    Ok(format!("{target} {kind}"))
+}
+
+fn enforced(options: &str) -> bool {
+    let mut flags = options.split(',');
+    flags
+        .clone()
+        .any(|flag| matches!(flag, "prjquota" | "pquota"))
+        && !flags.any(|flag| matches!(flag, "noquota" | "pqnoenforce" | "prjquotaoff"))
+}
+
+fn storage(report: &mut Report) {
+    for (id, target, kind) in [
+        ("disk.boot", "/boot", "ext4"),
+        ("disk.efi", "/boot/efi", "vfat"),
+        ("disk.root", "/sysroot", "xfs"),
+    ] {
+        report.probe(
+            id,
+            Required,
+            "Inspect the mounted boot disk layout with findmnt.",
+            || mount(target, kind),
+        );
+    }
+    report.probe(
+        "disk.project_quotas",
+        Required,
+        "Check the live XFS mount for prjquota and quota enforcement.",
+        || {
+            let fs_type = output("findmnt", &["-rn", "-T", "/var", "-o", "FSTYPE"])?;
+            let options = output("findmnt", &["-rn", "-T", "/var", "-o", "FS-OPTIONS"])?;
+            ensure!(
+                fs_type == "xfs" && enforced(&options),
+                Problem("Project quotas unavailable")
+            );
+            Ok("XFS project quotas enabled on /var".into())
+        },
+    );
+    report.probe(
+        "disk.space",
+        Required,
+        "Check free blocks and inodes on /var before scheduling work.",
+        || {
+            let stat = statvfs("/var")?;
+            let free = stat.blocks_available().saturating_mul(stat.fragment_size());
+            ensure!(
+                free > 0 && stat.files_free() > 0,
+                Problem("No free blocks or inodes")
+            );
+            Ok(format!("{} MiB available on /var", free / 1048576))
+        },
+    );
+    report.probe(
+        "workspace.access",
+        Required,
+        "Check the owner and mode of the pioneer workspace directory.",
+        || {
+            let meta = fs::symlink_metadata(WORKSPACES)?;
+            ensure!(
+                meta.is_dir() && meta.uid() == getuid().as_raw() && meta.mode() & 0o7777 == 0o700,
+                Problem("Invalid workspace")
+            );
+            access(
+                WORKSPACES,
+                AccessFlags::R_OK | AccessFlags::W_OK | AccessFlags::X_OK,
+            )?;
+            Ok("private and writable".into())
+        },
+    );
+}
+
+fn resources(report: &mut Report) {
+    report.probe(
+        "security.selinux",
+        Required,
+        "Check the enforcing state and boot arguments.",
+        || {
+            os_core::selinux()?;
+            Ok("enforcing".into())
+        },
+    );
+    report.probe(
+        "security.landlock",
+        Required,
+        "Check kernel Landlock support and the active LSM list.",
+        || Ok(format!("ABI {}", os_core::landlock_abi()?)),
+    );
+    report.probe(
+        "resources.cgroups",
+        Required,
+        "Inspect the CPU and memory controllers on cgroup v2.",
+        || {
+            let list = os_core::controllers()?;
+            for name in ["cpu", "memory"] {
+                ensure!(
+                    list.split_whitespace().any(|item| name == item),
+                    Problem("Missing controller")
+                );
+            }
+            Ok("cgroup v2 CPU and memory controllers".into())
+        },
+    );
+    report.probe(
+        "resources.cpu",
+        Required,
+        "Check CPU affinity and the current cgroup CPU limit.",
+        || {
+            Ok(format!(
+                "{} available CPUs",
+                std::thread::available_parallelism()?
+            ))
+        },
+    );
+    report.probe(
+        "resources.memory",
+        Required,
+        "Check host memory pressure before starting more work.",
+        || {
+            let info = fs::read_to_string("/proc/meminfo")?;
+            let available: u64 = info
+                .lines()
+                .find_map(|s| s.strip_prefix("MemAvailable:"))
+                .and_then(|s| s.split_whitespace().next())
+                .context("missing memory statistics")?
+                .parse()?;
+            ensure!(available > 0, Problem("No available memory"));
+            Ok(format!("{} MiB available on host", available / 1024))
+        },
+    );
+    report.probe(
+        "isolation.kvm",
+        Required,
+        "Check nested virtualization and pioneer access to /dev/kvm.",
+        || {
+            os_core::kvm(false)?;
+            Ok("KVM API 12".into())
+        },
+    );
+    report.probe(
+        "isolation.microsandbox",
+        Required,
+        "Check the packaged msb runtime, agentd and libkrunfw paths.",
+        || {
+            os_core::microsandbox()?;
+            Ok("system runtime available".into())
+        },
+    );
+}
+
+fn network(report: &mut Report) {
+    report.probe(
+        "network.route",
+        Advisory,
+        "Check NetworkManager and the default route if external access is needed.",
+        || {
+            for family in ["-4", "-6"] {
+                if !output("ip", &[family, "route", "show", "default"])?.is_empty() {
+                    return Ok("default route present".into());
+                }
+            }
+            anyhow::bail!(Problem("No default route"))
+        },
+    );
+    report.probe(
+        "network.dns",
+        Advisory,
+        "Check DNS if this host needs public name resolution.",
+        || {
+            ensure!(
+                !output("getent", &["ahosts", "example.com"])?.is_empty(),
+                Problem("No addresses")
+            );
+            Ok("example.com resolved".into())
+        },
+    );
+    report.probe(
+        "network.clock",
+        Advisory,
+        "Check chronyd synchronization and time sources.",
+        || {
+            ensure!(
+                output("timedatectl", &["show", "-p", "NTPSynchronized", "--value"])? == "yes",
+                Problem("Unsynchronized")
+            );
+            Ok("clock synchronized".into())
+        },
+    );
+}
+
+fn expect_reply(port: u16, request: &[u8], expected: &[u8]) -> Result<()> {
+    let timeout = Duration::from_secs(2);
+    let mut stream = os_core::connect(port, timeout)?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
+    stream.write_all(request)?;
+    let mut reply = vec![0; expected.len()];
+    stream.read_exact(&mut reply)?;
+    ensure!(reply == expected, Problem("Unexpected service response"));
+    Ok(())
+}
+
+fn services(report: &mut Report) {
+    report.probe(
+        "service.postgres",
+        Required,
+        "Check pioneer-postgres and its listener on 127.0.0.1:5432.",
+        || {
+            active("pioneer-postgres.service")?;
+            output(
+                "/usr/pgsql-19/bin/pg_isready",
+                &[
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    "5432",
+                    "-U",
+                    "pioneer",
+                    "-d",
+                    "pioneer",
+                    "-t",
+                    "2",
+                ],
+            )?;
+            Ok("accepting connections".into())
+        },
+    );
+    report.probe(
+        "service.kividb",
+        Required,
+        "Inspect pioneer-kividb and its authentication requirement.",
+        || {
+            active("pioneer-kividb.service")?;
+            expect_reply(6379, b"*2\r\n$3\r\nGET\r\n$5\r\nprobe\r\n", b"-NOAUTH")?;
+            Ok("authentication required".into())
+        },
+    );
+    report.probe(
+        "service.livekit",
+        Required,
+        "Check pioneer-livekit and its loopback HTTP endpoint.",
+        || {
+            active("pioneer-livekit.service")?;
+            expect_reply(
+                7880,
+                b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+                b"HTTP/1.1 200",
+            )?;
+            Ok("HTTP ready".into())
+        },
+    );
+}
+
+fn inventory(report: &mut Report) {
+    const TOOLS: &str = include_str!("../agent-tools.txt");
+    report.probe(
+        "system.image",
+        Required,
+        "Check the installed OS version and capabilities manifest.",
+        || {
+            let version = fs::read_to_string("/usr/lib/pioneer-os-version")?;
+            let version = version.trim();
+            ensure!(
+                !version.is_empty()
+                    && version.len() <= 64
+                    && version
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b)),
+                Problem("Invalid version")
+            );
+            let manifest: Value =
+                serde_json::from_slice(&fs::read("/usr/share/pioneer-os/capabilities.json")?)?;
+            ensure!(
+                manifest["schema_version"] == 1
+                    && manifest["scope"] == "host_image"
+                    && manifest["system"]["version"] == version,
+                Problem("Inventory mismatch")
+            );
+            for name in TOOLS.split_whitespace() {
+                ensure!(
+                    manifest["tools"][name]["version"].is_string(),
+                    Problem("Missing tool version")
+                );
+            }
+            Ok(format!("PioneerOS {version}"))
+        },
+    );
+    let mut count = 0;
+    for name in TOOLS.split_whitespace() {
+        let path = Path::new("/usr/bin").join(name);
+        if !path.is_file() || access(path.as_path(), AccessFlags::X_OK).is_err() {
+            report.probe(
+                name,
+                Required,
+                "Restore the missing executable from the OS image.",
+                || anyhow::bail!(Problem("Executable missing or inaccessible")),
+            );
+        } else {
+            count += 1;
+        }
+    }
+    report.probe(
+        "tools.available",
+        Required,
+        "Check the individual missing tool entries.",
+        || {
+            ensure!(
+                count == TOOLS.split_whitespace().count(),
+                Problem("Missing tools")
+            );
+            Ok(format!("{count} commands executable"))
+        },
+    );
+}
+
+pub fn check(report: &mut Report) {
+    inventory(report);
+    report.probe(
+        "system.boot",
+        Advisory,
+        "Review systemctl --failed for failed units.",
+        || {
+            ensure!(
+                output("systemctl", &["is-system-running"])? == "running",
+                Problem("Not running")
+            );
+            Ok("running".into())
+        },
+    );
+    for unit in [
+        "pioneer-grow-storage.service",
+        "pioneer-platform-check.service",
+        "pioneer-provision.service",
+    ] {
+        report.probe(
+            unit,
+            Required,
+            "Inspect this unit in the current boot journal.",
+            || active(unit),
+        );
+    }
+    resources(report);
+    storage(report);
+    network(report);
+    services(report);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_live_enforcement_not_only_accounting() {
+        assert!(enforced("rw,prjquota,attr2"));
+        assert!(enforced("rw,pquota"));
+        assert!(!enforced("rw,pqnoenforce"));
+        assert!(!enforced("rw,noquota"));
+        assert!(!enforced("rw,uquota"));
+    }
+}

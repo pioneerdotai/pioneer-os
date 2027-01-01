@@ -83,7 +83,7 @@ def installed_tools():
         elif name == "vp":
             package = Path(targets[path]).parent.parent / "package.json"
             info["version"] = json.loads(package.read_text())["version"]
-        elif name in RUNTIMES + BROWSERS + AUTOMATION or name == "fnm":
+        elif name in RUNTIMES + BROWSERS + AUTOMATION or name in ("fnm", "pioneer-os-doctor"):
             info["version"] = binary_version(path)
         tools[name] = info
     # bunx selects a different subcommand by argv[0]. Never run it to
@@ -177,6 +177,10 @@ def inventory():
     if not tools["python3"]["version"] or not tools["rpm"]["version"]:
         raise ValueError("Missing RPM version metadata for core commands")
     runtime = microsandbox(tools)
+    required = Path("/run/agent-tools.txt").read_text().split()
+    missing = [name for name in required if not tools.get(name, {}).get("version")]
+    if missing:
+        raise ValueError(f"Missing agent tools or versions: {missing}")
     return {
         "schema_version": 1,
         "scope": "host_image",
@@ -189,6 +193,13 @@ def inventory():
             "type": "headless-bootc",
         },
         "tools": tools,
+        "agent_tools": required,
+        "diagnostics": {
+            "command": tools["pioneer-os-doctor"]["path"],
+            "options": ["--json", "--full"],
+            "report_schema_version": 1,
+            "exit_codes": {"ready": 0, "degraded": 1, "blocked": 2},
+        },
         "runtimes": [name for name in RUNTIMES if name in tools],
         "python_packages": {name: distribution_version(name) for name in ("Pillow", "PyYAML")},
         "ffmpeg_codecs": ffmpeg_codecs(),

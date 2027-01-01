@@ -1,0 +1,15 @@
+[package]
+name = "provision"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+nix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "check"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+os_core.workspace = true

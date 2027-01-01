@@ -70,6 +70,12 @@ pass the same `--session` on every command and close only that session.
 
 ## Execution and recovery
 
+- Run `pioneer-os-doctor --json` for host readiness as `pioneer`. Exit 0
+  means ready, 1 indicates warnings, and 2 means blocked. Read the failed
+  checks and their remedies. The DNS probe resolves `example.com`.
+  Add `--full` only for deeper diagnostics. It also tests workspace writes,
+  renders a local page and starts a disposable 512 MiB microVM. The report
+  covers the host independently of Gateway and makes no repairs.
 - Native commands run under Nono and Landlock, including in Full Access mode.
   Task permissions can narrow access further. On denial, check the resolved
   path and task permissions. Leave host packages, security policy and system

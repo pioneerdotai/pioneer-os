@@ -7,6 +7,17 @@ WORKDIR /policy
 COPY selinux/ ./
 RUN make -f /usr/share/selinux/devel/Makefile pioneer.pp
 
+FROM base AS utilities
+RUN dnf -y --setopt=install_weak_deps=False install rust cargo gcc glibc-devel ca-certificates
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates/ crates/
+RUN set -eu; \
+    cargo build --locked --release --workspace; \
+    cd target/release; \
+    install -Dm0755 doctor /out/usr/bin/pioneer-os-doctor; \
+    install -Dm0755 -t /out/usr/libexec/pioneer check grow-storage provision wait-listener init-postgres
+
 FROM base
 LABEL org.opencontainers.image.title="PioneerOS" \
       org.opencontainers.image.source="https://github.com/pioneerdotai/pioneer-os"
@@ -20,7 +31,7 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     dnf -y --setopt=install_weak_deps=False install \
       NetworkManager wireless-regdb chrony openssh-server cloud-init cloud-utils-growpart \
       python3 python3-pyyaml shadow-utils sudo selinux-policy-targeted policycoreutils \
-      e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/pg-*.rpm \
+      e2fsprogs xfsprogs util-linux kmod procps-ng iproute busybox /run/assets/pg-*.rpm \
       git gh git-lfs git-delta lazygit tig diffutils patch cloc tokei \
       ripgrep fd-find tree file rsync findutils coreutils grep sed gawk \
       jq yq sqlite bc tar gzip bzip2 xz zstd zip unzip 7zip \
@@ -81,12 +92,14 @@ RUN set -eux; \
 
 COPY --from=policy /policy/pioneer.pp /usr/share/selinux/packages/pioneer.pp
 COPY rootfs/ /
+COPY --from=utilities /out/ /
 COPY VERSION /usr/lib/pioneer-os-version
 # The Fedora VM fallback would resize partitions before our layout checks.
 RUN set -eux; \
     chmod 0755 /usr/libexec/pioneer /usr/libexec/pioneer/msb; \
     chmod 0755 /usr/bin/chromium /usr/bin/playwright /usr/bin/agent-browser; \
     test -x /usr/lib64/chromium-browser/headless_shell; \
+    test -x /usr/bin/busybox.musl.static; \
     fc-cache --system-only; \
     chmod 0644 /usr/libexec/pioneer/msb/gateway.json; \
     semodule -i /usr/share/selinux/packages/pioneer.pp; \
@@ -114,5 +127,6 @@ RUN set -eux; \
 
 # Inventory the finished host image. Keep the generator out of the booted OS.
 RUN --mount=type=bind,source=scripts/generate-capabilities.py,target=/run/generate-capabilities.py \
+    --mount=type=bind,source=crates/doctor/agent-tools.txt,target=/run/agent-tools.txt \
     python3 -IB /run/generate-capabilities.py && \
     bootc container lint

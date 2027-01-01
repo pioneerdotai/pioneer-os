@@ -1,6 +1,10 @@
 *
 !Containerfile
 !VERSION
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
 !rootfs/
 !rootfs/**
 !.build/

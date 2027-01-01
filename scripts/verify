@@ -84,7 +84,7 @@ boot() {
                 sudo -n journalctl -k -b --grep="avc:.*denied" --no-pager || true
                 exit "$state"; fi'
     if [ "$phase" = first ]; then
-        scp "${ssh_opts[@]}" scripts/microvm /usr/bin/busybox "$target:/tmp/"
+        scp "${ssh_opts[@]}" scripts/microvm "$target:/tmp/"
     fi
     scp "${ssh_opts[@]}" tests/services.py "$target:/tmp/"
     remote "sudo -n bash -s -- $phase" < scripts/services
@@ -98,6 +98,7 @@ boot() {
     remote "sudo -n bash -s -- $phase $layout" < scripts/guest
     remote 'cd / && sudo -n -u pioneer python3 -IB -' < tests/capabilities.py
     if [[ "$phase" = first && "$layout" = original ]]; then
+        remote 'cd / && sudo -n python3 -IB -' < tests/doctor.py
         remote 'cd / && sudo -n timeout 180 unshare --net -- runuser -u pioneer -- python3 -IB -' < tests/tools.py
         # Chromium DevTools and the local fixture need loopback only.
         remote 'cd / && sudo -n timeout 120 unshare --net -- sh -c "ip link set lo up && exec runuser -u pioneer -- python3 -IB -"' < tests/browser.py
@@ -139,6 +140,7 @@ test "$(awk '{print $1}' "$tmp/"*.keys | sort -u | wc -l)" = 8
 echo "Boot, ext4 /boot, FAT32 /boot/efi, SSH, DNS, SELinux, XFS growth, project quotas, Landlock availability and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM offline as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
 echo "Host tool inventory, offline development tools, media and document conversion passed as pioneer." >> dist/platform.txt
+echo "Doctor checked host readiness, isolation, reporting and failure handling without Gateway." >> dist/platform.txt
 echo "PostgreSQL, KiviDB and LiveKit passed authentication, SELinux, crash recovery and reboot checks." >> dist/platform.txt
 echo "EC2 simulation passed: UEFI, NVMe, 30 GiB, IMDSv2, SSH, user data, ENA module load and reboot." >> dist/platform.txt
 cat dist/platform.txt dist/SHA256SUMS dist/SHA256SUMS.raw

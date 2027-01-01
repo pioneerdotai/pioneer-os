@@ -42,6 +42,7 @@ incur charges. Use a test account or a dedicated test region.
    ssh -i /path/to/key.pem admin@HOST
 
    sudo cloud-init status --wait --long
+   sudo -u pioneer pioneer-os-doctor
    sudo systemctl is-active pioneer-platform-check pioneer-postgres pioneer-kividb pioneer-livekit
    sudo systemctl --failed
    lsblk -f
@@ -56,6 +57,11 @@ incur charges. Use a test account or a dedicated test region.
    Reboot and check again. If a unit fails use
    sudo journalctl -b -u UNIT --no-pager. Never paste credential files.
    For an SSH failure inspect the EC2 system log and the security group.
+
+   For a deeper check, run sudo -u pioneer pioneer-os-doctor --full --json.
+   This exercises workspace writes, Chromium and a temporary 512 MiB VM.
+   Exit 0 means ready, 1 means warnings and 2 means a required check failed.
+   The report covers the host without requiring Gateway.
 
 When done, terminate the test instance, confirm deletion of its root
 volume, deregister the test AMI, delete the unused snapshot and remove

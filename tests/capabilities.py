@@ -20,20 +20,14 @@ assert data["system"]["architecture"] == platform.machine()
 
 tools = data["tools"]
 search_path = "/usr/local/bin:/usr/bin"
-required = """
-bash python3 msb rpm bootc
-git gh git-lfs delta lazygit tig diff cmp diff3 patch cloc tokei
-rg fd tree file rsync col colcrt colrm column hexdump look ul whereis
-find xargs cp mv ls sort grep sed gawk jq yq sqlite3 bc psql
-tar gzip bzip2 xz zstd zip unzip 7z
-curl wget ssh scp sftp dig nslookup host ip ss ping openssl
-python pip pip3 uv node npm npx pnpm bun bunx fnm vp
-chromium playwright agent-browser fc-cache fc-list fc-match
-gcc g++ make ld ar clang cmake ninja pkg-config rustc cargo rustfmt cargo-clippy go gofmt just
-ffmpeg ffprobe magick yt-dlp pdftotext pdftoppm pdfinfo pdfimages
-libreoffice soffice oowriter oocalc ooimpress
-btop htop ps top free vmstat lsof strace time hyperfine tmux lsblk
-""".split()
+required = data["agent_tools"]
+assert {"pioneer-os-doctor", "msb", "bash", "chromium", "agent-browser", "playwright", "git", "node", "python3"} <= set(required)
+assert data["diagnostics"] == {
+    "command": "/usr/bin/pioneer-os-doctor",
+    "options": ["--json", "--full"],
+    "report_schema_version": 1,
+    "exit_codes": {"ready": 0, "degraded": 1, "blocked": 2},
+}
 for name in required:
     assert name in tools, f"Missing command in capabilities.json: {name}"
     assert tools[name]["path"] == shutil.which(name, path=search_path), name

@@ -105,5 +105,5 @@ if [ "$1" = first ]; then
     # Isolate only the probe. SSH and the service checks keep their network.
     unshare --net -- sh -ec '
         ip link set lo up
-        exec runuser -u pioneer -- bash /tmp/microvm /tmp/busybox'
+        exec runuser -u pioneer -- bash /tmp/microvm /usr/bin/busybox.musl.static'
 fi
