@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 BUILD = None
 GIB = 1024 ** 3
 BLOCK = 512 * 1024
-ZERO = bytes(BLOCK)
 WORKERS = 8
 
 
@@ -25,8 +24,9 @@ def read_blocks(stream, size, expected):
         if len(data) != BLOCK:
             raise ValueError("Truncated PioneerOS disk")
         digest.update(data)
-        if data != ZERO:
-            yield index, data
+        # A hole in an encrypted EBS snapshot need not read back as zero.
+        # XFS recovery depends on the zero-filled tail of its journal.
+        yield index, data
     if stream.read(1) or digest.hexdigest() != expected:
         raise ValueError("Disk size or SHA-256 mismatch. Use the importer from the same build.")
 
@@ -40,7 +40,7 @@ def write_block(ebs, snapshot, index, data):
 
 
 def upload(ebs, stream, name, size, digest):
-    result = ebs.start_snapshot(VolumeSize=size // GIB, Encrypted=True, Timeout=60,
+    result = ebs.start_snapshot(VolumeSize=size // GIB, Encrypted=True, Timeout=180,
                                 Description=name, Tags=[{"Key": "Name", "Value": name}])
     snapshot = result["SnapshotId"]
     print(f"Uploading to {snapshot}", flush=True)
@@ -59,6 +59,8 @@ def upload(ebs, stream, name, size, digest):
         for future in pending:
             future.result()
     # Never seal a partial snapshot or register an image with the wrong digest.
+    if count * BLOCK != size:
+        raise ValueError("Incomplete EBS snapshot")
     completion = ebs.complete_snapshot(SnapshotId=snapshot, ChangedBlocksCount=count)
     if completion["Status"] == "error":
         raise RuntimeError(f"EBS failed to complete {snapshot}")
@@ -112,7 +114,7 @@ def main():
         parser.error("EBS requires a whole number of GiB")
     if args.check_raw and not args.create and not args.source:
         count = sum(1 for _ in read_blocks(sys.stdin.buffer, size, digest))
-        print(f"{name}: disk verified, {count} nonempty blocks")
+        print(f"{name}: disk verified, {count} blocks")
         return
     if args.check_raw or not args.create or not args.source:
         parser.error("Specify --create and a .raw.zst source to import")

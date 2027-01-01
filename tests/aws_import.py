@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from unittest import TestCase, main
 
+from unittest.mock import patch
+
 import boto3
 from botocore.stub import Stubber
 import zstandard
@@ -24,32 +26,31 @@ class ImportTest(TestCase):
         self.session = boto3.Session(region_name="us-east-1", aws_access_key_id="offline",
                                      aws_secret_access_key="offline")
 
+    @patch.object(image, "WORKERS", 1)  # Stubber expects calls in order.
     def test_stream(self):
-        data = b"x" * image.BLOCK
-        compressor = zstandard.ZstdCompressor(level=1).compressobj()
-        packed = io.BytesIO()
-        digest = hashlib.sha256()
-        for index in range(image.GIB // image.BLOCK):
-            block = data if index == 1 else image.ZERO
-            digest.update(block)
-            packed.write(compressor.compress(block))
-        packed.write(compressor.flush())
-        packed.seek(0)
-        checksum = base64.b64encode(hashlib.sha256(data).digest()).decode()
+        zero = bytes(image.BLOCK)
+        blocks = [zero, b"x" * image.BLOCK, zero, zero]
+        raw = b"".join(blocks)
+        packed = io.BytesIO(zstandard.ZstdCompressor().compress(raw))
         ebs = self.session.client("ebs")
         with Stubber(ebs) as stub:
             stub.add_response("start_snapshot", {"BlockSize": image.BLOCK, "SnapshotId": SNAPSHOT})
-            stub.add_response("put_snapshot_block", {"Checksum": checksum}, {
-                "SnapshotId": SNAPSHOT, "BlockIndex": 1, "BlockData": data,
-                "DataLength": image.BLOCK, "Checksum": checksum, "ChecksumAlgorithm": "SHA256"})
+            for index, data in enumerate(blocks):
+                checksum = base64.b64encode(hashlib.sha256(data).digest()).decode()
+                stub.add_response("put_snapshot_block", {"Checksum": checksum}, {
+                    "SnapshotId": SNAPSHOT, "BlockIndex": index, "BlockData": data,
+                    "DataLength": image.BLOCK, "Checksum": checksum, "ChecksumAlgorithm": "SHA256"})
             stub.add_response("complete_snapshot", {"Status": "pending"},
-                              {"SnapshotId": SNAPSHOT, "ChangedBlocksCount": 1})
+                              {"SnapshotId": SNAPSHOT, "ChangedBlocksCount": len(blocks)})
             with zstandard.ZstdDecompressor().stream_reader(packed, read_across_frames=True) as source:
-                self.assertEqual(image.upload(ebs, source, NAME, image.GIB, digest.hexdigest()), SNAPSHOT)
+                with patch.object(image, "GIB", len(raw)):
+                    result = image.upload(ebs, source, NAME, len(raw), hashlib.sha256(raw).hexdigest())
+                self.assertEqual(result, SNAPSHOT)
             stub.assert_no_pending_responses()
 
     def test_wrong_disk(self):
-        for data in (image.ZERO, image.ZERO[:-1], image.ZERO + b"x"):
+        zero = bytes(image.BLOCK)
+        for data in (zero, zero[:-1], zero + b"x"):
             with self.assertRaises(ValueError):
                 list(image.read_blocks(io.BytesIO(data), image.BLOCK, "0" * 64))
 
