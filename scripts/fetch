@@ -10,7 +10,6 @@ base=https://github.com/microsandbox/microsandbox/releases/download/v0.8.5
 fetch "$base/msb-linux-x86_64" msb 961758fc374ebf20973ccef68245beb7f06f87bc553027e2103e50d51fc73637
 fetch "$base/libkrunfw-linux-x86_64.so" libkrunfw.so 2b7ac057570c7b83ea418ddb88e5b6f1767427c3bf341837cc47123fdc83e161
 fetch "$base/agentd-x86_64" agentd 5e808aca14716a167337276f35a8b162fe583eccf96a08aad0e2d0907490c6a6
-fetch https://github.com/nolabs-ai/nono/releases/download/v0.66.0/nono-cli-0.66.0-1.x86_64.rpm nono.rpm 6d28e9deb0ae46731f2d7c4fb33e0b87e26bc6763cef56c1ae4209b089d58b30
 
 pg=https://download.postgresql.org/pub/repos/yum/19/fedora/fedora-44-x86_64
 fetch "$pg/postgresql19-19.0-1PGDG.f44.x86_64.rpm" pg-client.rpm 2b188c97976ad3626d0882b6cb156d556f6c0dc84bbe6dc69707ea4cc42d2062

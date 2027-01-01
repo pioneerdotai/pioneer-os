@@ -93,19 +93,13 @@ test "$(stat -c %U:%G:%a /etc/pioneer/credentials)" = root:pioneer:750
 test "$(ls -A /etc/pioneer/credentials | wc -l)" = 4
 if runuser -u pioneer -- test -w /etc/pioneer; then exit 1; fi
 if runuser -u pioneer -- test -r /var/lib/pioneer-postgres/data; then exit 1; fi
-if [ "$1" = first ]; then
-    cd /var/lib/pioneer-workspaces
-    runuser -u pioneer -- sh -ec '
-      echo private > /var/lib/pioneer/os-probe
-      cat /var/lib/pioneer/os-probe
-      nono run --no-rollback --allow "$PWD" -- /bin/sh -ec "
-        echo allowed > .nono
-        if cat /var/lib/pioneer/os-probe; then exit 1; fi
-        if echo forbidden > /var/lib/pioneer/os-probe; then exit 1; fi"
-      grep -x allowed .nono
-      grep -x private /var/lib/pioneer/os-probe'
-fi
+# Gateway checks its Nono policy under the service account at startup.
+test ! -e /usr/bin/nono
+if rpm -q nono-cli; then exit 1; fi
 test -c /dev/kvm
 if [ "$1" = first ]; then
-    runuser -u pioneer -- bash /tmp/microvm /tmp/busybox
+    # Isolate only the probe. SSH and the service checks keep their network.
+    unshare --net -- sh -ec '
+        ip link set lo up
+        exec runuser -u pioneer -- bash /tmp/microvm /tmp/busybox'
 fi

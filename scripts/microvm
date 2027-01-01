@@ -2,24 +2,21 @@
 # Run as pioneer with a static x86_64 busybox fixture. No OCI pull in the guest.
 set -euo pipefail
 test "$(id -un)" = pioneer
+test -z "$(ip route show default)"
 busybox=$(realpath "$1")
 tmp=$(mktemp -d)
 export MSB_HOME="$tmp/msb"
 # The SDK creates each private sandbox directory under an existing parent.
 umask 077
-mkdir -p "$MSB_HOME"/{bin,lib,run/agent,run/sandboxes,sandboxes,snapshots}
+mkdir -p "$MSB_HOME"/{run/agent,run/sandboxes,sandboxes,snapshots}
 cd "$tmp"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/rootfs"/{bin,dev,proc,sys,tmp,etc,run,var,usr}
 install -m755 "$busybox" "$tmp/rootfs/bin/busybox"
 ln -s busybox "$tmp/rootfs/bin/sh"
-export MSB_PATH=/usr/libexec/pioneer/msb/msb
-export MSB_LIBKRUNFW_PATH=/usr/libexec/pioneer/msb/libkrunfw.so
+# Use the same read-only runtime paths as Gateway, with an empty private home.
+export MSB_CONFIG_PATH=/usr/libexec/pioneer/msb/gateway.json
 host=$(cat /proc/sys/kernel/random/boot_id)
-export MSB_AGENTD_PATH=/usr/libexec/pioneer/msb/agentd
-ln -s "$MSB_PATH" "$MSB_HOME/bin/msb"
-ln -s "$MSB_LIBKRUNFW_PATH" "$MSB_HOME/lib/libkrunfw.so"
-ln -s "$MSB_LIBKRUNFW_PATH" "$MSB_HOME/lib/libkrunfw.so.5"
 mkdir -p "$tmp/rootfs"/{root,home,lib,usr/bin,usr/sbin,sbin}
 echo 'root:x:0:0:root:/root:/bin/sh' > "$tmp/rootfs/etc/passwd"
 echo 'root:x:0:' > "$tmp/rootfs/etc/group"
@@ -30,3 +27,5 @@ timeout 120 msb run --name probe --no-tty --no-stdin -c 1 -m 512M "$tmp/rootfs" 
   test -n "$guest" && test "$guest" != "$1" && echo pioneer-guest-ok' sh "$host" \
   | tee "$tmp/result"
 grep -q pioneer-guest-ok "$tmp/result"
+test ! -e "$MSB_HOME/bin/msb"
+if compgen -G "$MSB_HOME/lib/libkrunfw.so*" >/dev/null; then exit 1; fi

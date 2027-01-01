@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import fcntl
+import json
 import os
 import subprocess
 import sys
@@ -12,8 +13,18 @@ def require(ok, message):
 
 require(Path("/sys/fs/selinux/enforce").read_text().strip() == "1", "SELinux must be enforcing")
 require(Path("/sys/fs/cgroup/cgroup.controllers").exists(), "cgroup v2 required")
-for binary in ("nono", "msb"):
-    subprocess.run(["/usr/bin/" + binary, "--version"], check=True)
+runtime = Path("/usr/libexec/pioneer/msb")
+paths = json.loads((runtime / "gateway.json").read_text())["paths"]
+expected = {
+    "msb": str(runtime / "msb"),
+    "agentd": str(runtime / "agentd"),
+    "libkrunfw": str(runtime / "libkrunfw.so"),
+}
+require(paths == expected, "unexpected Microsandbox runtime paths")
+for name, path in paths.items():
+    access = os.R_OK if name == "libkrunfw" else os.R_OK | os.X_OK
+    require(Path(path).is_file() and os.access(path, access), "unavailable Microsandbox " + name)
+subprocess.run([paths["msb"], "--version"], check=True)
 for attempt in range(30):
     try:
         with open("/dev/kvm", "r+b", buffering=0) as kvm:

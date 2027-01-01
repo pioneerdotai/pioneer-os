@@ -1,0 +1,7 @@
+{
+  "paths": {
+    "msb": "/usr/libexec/pioneer/msb/msb",
+    "agentd": "/usr/libexec/pioneer/msb/agentd",
+    "libkrunfw": "/usr/libexec/pioneer/msb/libkrunfw.so"
+  }
+}
