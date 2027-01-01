@@ -20,7 +20,7 @@ jobs:
           test -c /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends podman qemu-system-x86 qemu-utils cloud-image-utils zstd busybox-static shellcheck
-          shellcheck -S error scripts/*
+          find scripts -maxdepth 1 -type f ! -name '*.py' -exec shellcheck -S error {} +
       - name: Build bootc and compare disks
         run: scripts/build "$IMAGE"
       - name: Verify platform

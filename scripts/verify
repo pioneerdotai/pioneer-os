@@ -96,6 +96,7 @@ boot() {
         cmp -s "$tmp/current" "$tmp/$layout.keys"
     fi
     remote "sudo -n bash -s -- $phase $layout" < scripts/guest
+    remote 'cd / && sudo -n -u pioneer python3 -IB -' < tests/capabilities.py
     # SSH can disconnect while systemd powers the guest down. Require QEMU to exit.
     remote 'sudo -n systemctl poweroff --no-block' || [[ $? = 255 ]]
     timeout 90 tail --pid="$job" -f /dev/null

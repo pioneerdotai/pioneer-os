@@ -7,3 +7,6 @@
 !.build/**
 !selinux/
 !selinux/**
+!scripts/
+scripts/*
+!scripts/generate-capabilities.py

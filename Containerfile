@@ -19,7 +19,7 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     set -eux; \
     dnf -y --setopt=install_weak_deps=False install \
       NetworkManager wireless-regdb chrony openssh-server cloud-init cloud-utils-growpart \
-      python3 shadow-utils sudo selinux-policy-targeted policycoreutils \
+      python3 python3-pyyaml shadow-utils sudo selinux-policy-targeted policycoreutils \
       e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/pg-*.rpm; \
     dnf clean all; \
     install -d /usr/libexec/pioneer/msb; \
@@ -29,11 +29,7 @@ RUN --mount=type=bind,source=.build,target=/run/assets \
     install -m 0755 /run/assets/kividb/kividb /run/assets/livekit/livekit-server /usr/libexec/pioneer/; \
     install -D -m 0644 -t /usr/share/licenses/kividb /run/assets/kividb/LICENSE /run/assets/kividb/NOTICE /run/assets/kividb-source.tar.gz; \
     install -D -m 0644 -t /usr/share/licenses/livekit /run/assets/livekit/LICENSE; \
-    /usr/pgsql-19/bin/postgres --version; \
-    /usr/libexec/pioneer/kividb --version; \
-    /usr/libexec/pioneer/livekit-server --version; \
-    command -v growpart; command -v sfdisk; command -v xfs_growfs; \
-    msb --version
+    command -v growpart; command -v sfdisk; command -v xfs_growfs
 
 COPY --from=policy /policy/pioneer.pp /usr/share/selinux/packages/pioneer.pp
 COPY rootfs/ /
@@ -63,5 +59,9 @@ RUN set -eux; \
     dracut --force --no-hostonly --kver "${modules##*/}" "$modules/initramfs.img"; \
     systemctl mask bootc-generic-growpart.service; \
     systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service; \
-    systemctl enable pioneer-postgres.service pioneer-kividb.service pioneer-livekit.service; \
+    systemctl enable pioneer-postgres.service pioneer-kividb.service pioneer-livekit.service
+
+# Inventory the finished host image. Keep the generator out of the booted OS.
+RUN --mount=type=bind,source=scripts/generate-capabilities.py,target=/run/generate-capabilities.py \
+    python3 -IB /run/generate-capabilities.py && \
     bootc container lint
