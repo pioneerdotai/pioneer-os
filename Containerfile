@@ -1,5 +1,5 @@
 # Fedora 44 bootc, linux/amd64
-FROM quay.io/fedora/fedora-bootc@sha256:e8141911efad727edbdcb2b141d03e4693eebe4ab1fa7a55d6e6053a530ee5d9 AS base
+FROM quay.io/fedora/fedora-bootc@sha256:0c0b2ac26259ac2c9bb10106d87ed5ac27a53c043ea81a53fc008f5bcf1b27cf AS base
 
 FROM base AS policy
 RUN dnf -y --setopt=install_weak_deps=False install make selinux-policy-devel
