@@ -46,10 +46,11 @@ incur charges. Use a test account or a dedicated test region.
    lsblk -f
    findmnt -M /boot
    findmnt -M /boot/efi
+   sudo blkid -p -s VERSION -o value "$(findmnt -rn -M /boot/efi -o SOURCE)"
    df -h /var
    getenforce
 
-   Expect four active lines, no failed units, ext4 on /boot, VFAT on
+   Expect four active lines, no failed units, ext4 on /boot, FAT32 on
    /boot/efi, expanded XFS storage on NVMe and SELinux Enforcing.
    Reboot and check again. If a unit fails use
    sudo journalctl -b -u UNIT --no-pager. Never paste credential files.

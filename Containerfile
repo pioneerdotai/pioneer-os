@@ -18,7 +18,7 @@ RUN --mount=type=bind,source=rootfs/usr/lib/sysusers.d,target=/run/pioneer-users
 RUN --mount=type=bind,source=.build,target=/run/assets \
     set -eux; \
     dnf -y --setopt=install_weak_deps=False install \
-      NetworkManager chrony openssh-server cloud-init cloud-utils-growpart \
+      NetworkManager wireless-regdb chrony openssh-server cloud-init cloud-utils-growpart \
       python3 shadow-utils sudo selinux-policy-targeted policycoreutils \
       e2fsprogs xfsprogs util-linux kmod procps-ng iproute /run/assets/nono.rpm /run/assets/pg-*.rpm; \
     dnf clean all; \
@@ -55,7 +55,10 @@ RUN set -eux; \
     sed -i -E '/^(NAME|PRETTY_NAME|VARIANT|VARIANT_ID|IMAGE_ID|IMAGE_VERSION)=/d' /usr/lib/os-release; \
     printf 'NAME="PioneerOS"\nPRETTY_NAME="PioneerOS %s"\nVARIANT="PioneerOS"\nVARIANT_ID=pioneer\nIMAGE_ID=pioneer-os\nIMAGE_VERSION=%s\n' "$version" "$version" >> /usr/lib/os-release; \
     printf 'PioneerOS %s \\n \\l\n' "$version" > /etc/issue; \
-    echo pioneer-os > /etc/hostname; \
+    install -d -m 0755 /usr/local/sbin; \
+    set -- /usr/lib/modules/*/vmlinuz; test "$#" = 1; test -f "$1"; \
+    modules=$(dirname "$1"); \
+    dracut --force --no-hostonly --kver "${modules##*/}" "$modules/initramfs.img"; \
     systemctl mask bootc-generic-growpart.service; \
     systemctl enable NetworkManager.service chronyd.service sshd.service cloud-init.target pioneer-platform-check.service; \
     systemctl enable pioneer-postgres.service pioneer-kividb.service pioneer-livekit.service; \

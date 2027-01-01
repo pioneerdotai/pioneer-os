@@ -130,7 +130,7 @@ if [[ ${1:-} = ec2 ]]; then
 fi
 # Each fresh installation must get four new secrets.
 test "$(awk '{print $1}' "$tmp/"*.keys | sort -u | wc -l)" = 8
-echo "Boot, ext4 /boot, VFAT /boot/efi, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
+echo "Boot, ext4 /boot, FAT32 /boot/efi, SSH, DNS, SELinux, XFS growth, project quotas, Nono and reboot persistence passed." > dist/platform.txt
 echo "Microsandbox booted a microVM as pioneer under nested KVM in PioneerOS." >> dist/platform.txt
 echo "PostgreSQL, KiviDB and LiveKit passed authentication, SELinux, crash recovery and reboot checks." >> dist/platform.txt
 echo "EC2 simulation passed: UEFI, NVMe, 30 GiB, IMDSv2, SSH, user data, ENA module load and reboot." >> dist/platform.txt

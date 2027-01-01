@@ -37,8 +37,14 @@ fi
 # An exact mountpoint check cannot silently fall back to the parent filesystem.
 test "$(findmnt -rn -M /boot -o FSTYPE)" = ext4
 test "$(findmnt -rn -M /boot/efi -o FSTYPE)" = vfat
+esp=$(findmnt -rn -M /boot/efi -o SOURCE)
+test "$(blkid -p -s VERSION -o value "$esp")" = FAT32
 test "$(findmnt -rn -M /sysroot -o FSTYPE)" = xfs
-echo "$2 $1: /boot ext4, /boot/efi vfat, /sysroot xfs"
+test -d /usr/local/sbin
+systemctl show -p ExecStart --value pioneer-kividb | grep -Fq -- '--update-check no'
+boot_errors=$(journalctl -q -b --no-pager -o cat --grep='Failed to create .*usr/local/sbin|Failed to open directory sm:|cannot save any registration|avc:.*comm="update-check"|failed to load regulatory.db' || test "$?" = 1)
+test -z "$boot_errors" || { echo "$boot_errors" >&2; exit 1; }
+echo "$2 $1: /boot ext4, /boot/efi FAT32, /sysroot xfs"
 # Check both the end of the partition and the usable size of the filesystem.
 test "$(findmnt -rn -T /var -o FSTYPE)" = xfs
 part=$(readlink -f "/sys/dev/block/$(findmnt -rn -T /var -o MAJ:MIN)")
