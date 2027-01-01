@@ -30,14 +30,28 @@ microVM, use the guest's own paths and tools.
 
 ## Browse and render
 
+Before using `agent-browser`, load and follow Pioneer Browser if available
+for this turn.
+
+- **Native Pioneer** — find `pioneer/browser` in Skills. Call `read_skill`
+  with its exact `skill:<id>` as `skill_id`. Resolve references under the
+  returned `skill_asset_root`.
+- **CLI and ACP** — use `pioneer-system-browser` through the runtime's skill
+  mechanism. For explicit selections, apply the Codex or OpenCode skill
+  input, invoke Claude's `Skill`, or read the exact `SKILL.md` path supplied
+  by ACP. For file exports, read the current path and resolve references
+  relative to its directory.
+
+If the skill is absent, use permitted tools directly. Never guess a path
+or reuse a previous turn's selection. Choose one unique session per task,
+pass the same `--session` on every command and close only that session.
+
+- Playwright and `agent-browser` share headless Chromium. Skip installation and
+  keep the sandbox enabled. Report launch failures.
 - Use `playwright screenshot "$url" page.png` or `playwright pdf "$url" page.pdf`.
-  Both use the system headless Chromium. No browser download or display is needed.
-- For interactive work, choose a unique session per task. Run
-  `agent-browser --session "$session" open "$url"`, reuse that session for
-  `snapshot -i` and actions, then run `agent-browser --session "$session" close`.
 - In Node, load `const { chromium } = require('/usr/libexec/pioneer/playwright')`
   and use `await chromium.launch({ executablePath: '/usr/bin/chromium', chromiumSandbox: true })`.
-  Close the browser in `finally`. Report sandbox failures and keep isolation enabled.
+  Close the browser in `finally`.
 - Use CSS families `Inter`, `Geist` and `Geist Mono`. Check the full list with
   `jq '.fonts.families' /usr/share/pioneer-os/capabilities.json`.
 
