@@ -68,7 +68,7 @@ pass the same `--session` on every command and close only that session.
   inputs as read-only and put deliverables in the assigned `output` directory.
   Keep credentials out of artifacts, logs and command arguments.
 - Before large writes, read `available_bytes` in `/run/pioneer-storage/status.json`
-  or `storage.available_bytes` from `pioneer-os-doctor --json`. The working
+  or `storage.available_bytes` from `pioneer_os_doctor`. The working
   directory, home, app data, and artifacts share a limit. Moving data between
   them does not free space. The OS budgets 5 GiB for services. The counters
   refresh every 30 seconds. Handle a failed write even after checking them.
@@ -78,12 +78,16 @@ pass the same `--session` on every command and close only that session.
 
 ## Execution and recovery
 
-- Run `pioneer-os-doctor --json` for host readiness as `pioneer`. Exit 0
-  means ready, 1 indicates warnings, and 2 means blocked. Read the failed
-  checks and their remedies. The DNS probe resolves `example.com`.
-  Add `--full` only for deeper diagnostics. It also tests workspace writes,
-  renders a local page and starts a disposable 512 MiB microVM. The report
-  covers the host independently of Gateway and makes no repairs.
+- For host diagnostics, call `pioneer_os_doctor` with `{}` through Gateway.
+  The agent shell can report false failures because its sandbox restricts
+  access to devices such as `/dev/kvm`. Read the status, checks and remedies.
+  Both modes resolve `example.com` and make no repairs.
+- Use `{"full": true}` only when deeper checks are needed and permitted.
+  This writes temporary files, exercises installed tools, renders a local
+  page in Chromium and starts a disposable 512 MiB microVM.
+- Outside Gateway, operators can run `pioneer-os-doctor --json` as `pioneer`
+  and add `--full` for the same extended checks. Exit codes 0, 1 and 2 mean
+  `ready`, `degraded` and `blocked`, respectively.
 - Native commands run under Nono and Landlock, including in Full Access mode.
   Task permissions can narrow access further. On denial, check the resolved
   path and task permissions. Leave host packages, security policy and system
