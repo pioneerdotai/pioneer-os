@@ -23,7 +23,7 @@ if phase == "resized":
 if layout != "expanded" or phase != "first":
     sys.exit(0)
 
-# Lower only the project limit. This exercises EDQUOT without filling the disk.
+# Lower only the project limit. XFS may report project exhaustion as ENOSPC.
 timer = "pioneer-storage-refresh.timer"
 subprocess.run(["systemctl", "stop", timer, "pioneer-storage-refresh.service"], check=True)
 try:
@@ -46,7 +46,12 @@ with tempfile.TemporaryDirectory(dir="/var/lib/pioneer/apps") as app:
         try:
             os.posix_fallocate(b.fileno(), 0, 2 * 1024**2)
         except OSError as error:
-            assert error.errno == errno.EDQUOT, error
+            assert error.errno in (errno.EDQUOT, errno.ENOSPC), error
+            # Prove the same allocation still succeeds on this filesystem
+            # outside the project, before releasing any charged blocks.
+            with tempfile.TemporaryFile(dir="/var/lib/pioneer") as control:
+                assert os.fstat(control.fileno()).st_dev == os.fstat(b.fileno()).st_dev
+                os.posix_fallocate(control.fileno(), 0, 2 * 1024**2)
         else:
             raise AssertionError("shared project quota not enforced")
         assert a.read(1) == bytes(1)
