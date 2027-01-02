@@ -58,7 +58,7 @@ pass the same `--session` on every command and close only that session.
 - Use CSS families `Inter`, `Geist` and `Geist Mono`. Check the full list with
   `jq '.fonts.families' /usr/share/pioneer-os/capabilities.json`.
 
-## Files and resources
+## Files and storage
 
 - Keep working files under `/var/lib/pioneer-workdir`. Treat the agent home
   at `/var/lib/pioneer-home` as shared. Avoid changing global tool settings.
@@ -74,9 +74,32 @@ pass the same `--session` on every command and close only that session.
   directory, home, app data, and artifacts share a limit. Moving data between
   them does not free space. The OS budgets 5 GiB for services. The counters
   refresh every 30 seconds. Handle a failed write even after checking them.
-  Gateway's temporary filesystem is separate and capped at 10% of RAM. Start with
-  modest parallelism. After a memory kill, reduce workers. On a full disk,
-  remove only your own disposable files and recheck available space.
+  Gateway's temporary filesystem is separate and capped at 10% of RAM.
+  On a full disk, remove only your own disposable files and recheck space.
+
+## Check live resources
+
+Call `pioneer_os_doctor` with `{"section":"resources"}` for current RAM, swap,
+CPU, I/O, shared disk quota and your thread's process limits. This request
+skips DNS and service probes. Omit `full`.
+
+Gateway shares spare memory among active threads and services, then among
+their processes. Limits change as work starts and finishes. Start with
+modest parallelism. If a command runs out of memory, check the current
+limits and reduce the worker count before retrying.
+
+## Run long commands
+
+- In native Pioneer, use `exec_command` with `tty` set to `true` to start a
+  session. For example, `{"command":["cargo","build"],"tty":true,"yield_time_ms":1000}`
+  waits up to a second for the first result. CLI and ACP agents should use
+  their runtime's session controls.
+- If Pioneer returns a session ID, pass it to `write_stdin` as `session_id`
+  with `chars` set to `""` to read new output without sending input. Use
+  `yield_time_ms` to wait between updates. Check the exit code before
+  reporting success.
+- If you lose the session, check whether the process is still running and
+  inspect its logs and output files before starting another copy.
 
 ## Execution and recovery
 
