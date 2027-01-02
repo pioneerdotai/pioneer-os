@@ -2,7 +2,8 @@ PioneerOS for Amazon EC2 | x86_64 | Services and agent tools, without Gateway
 
 Use the importer and the RAW.ZST from the same ZIP. The importer streams
 the disk directly into an encrypted EBS snapshot and registers a private AMI.
-It writes every 512 KiB block, including zeros (20,480 writes for 10 GiB).
+It rounds the snapshot up to whole GiB and writes every 512 KiB block,
+including zero padding. The digest covers the original RAW disk.
 It never starts an instance. S3 storage, EBS API calls and snapshot storage
 can incur charges. The launched instance, volume and public IPv4 can also
 incur charges. Use a test account or a dedicated test region.

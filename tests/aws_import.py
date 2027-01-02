@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from unittest import TestCase, main
 
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import boto3
 from botocore.stub import Stubber
@@ -28,13 +28,21 @@ class ImportTest(TestCase):
 
     @patch.object(image, "WORKERS", 1)  # Stubber expects calls in order.
     def test_stream(self):
-        zero = bytes(image.BLOCK)
-        blocks = [zero, b"x" * image.BLOCK, zero, zero]
-        raw = b"".join(blocks)
+        self.check_stream(bytes(image.BLOCK) + b"x" * image.BLOCK)
+        self.check_stream(bytes(2 * image.BLOCK) + b"tail")
+        self.check_stream(bytes(3 * image.BLOCK))
+
+    def check_stream(self, raw):
+        gib = 2 * image.BLOCK
+        volume = 1 if len(raw) == gib else 2
+        padded = raw.ljust(volume * gib, b"\0")
+        blocks = [padded[i:i + image.BLOCK] for i in range(0, len(padded), image.BLOCK)]
         packed = io.BytesIO(zstandard.ZstdCompressor().compress(raw))
         ebs = self.session.client("ebs")
         with Stubber(ebs) as stub:
-            stub.add_response("start_snapshot", {"BlockSize": image.BLOCK, "SnapshotId": SNAPSHOT})
+            stub.add_response("start_snapshot", {"BlockSize": image.BLOCK, "SnapshotId": SNAPSHOT}, {
+                "VolumeSize": volume, "Encrypted": True, "Timeout": 180, "Description": NAME,
+                "Tags": ANY})
             for index, data in enumerate(blocks):
                 checksum = base64.b64encode(hashlib.sha256(data).digest()).decode()
                 stub.add_response("put_snapshot_block", {"Checksum": checksum}, {
@@ -43,7 +51,7 @@ class ImportTest(TestCase):
             stub.add_response("complete_snapshot", {"Status": "pending"},
                               {"SnapshotId": SNAPSHOT, "ChangedBlocksCount": len(blocks)})
             with zstandard.ZstdDecompressor().stream_reader(packed, read_across_frames=True) as source:
-                with patch.object(image, "GIB", len(raw)):
+                with patch.object(image, "GIB", gib):
                     result = image.upload(ebs, source, NAME, len(raw), hashlib.sha256(raw).hexdigest())
                 self.assertEqual(result, SNAPSHOT)
             stub.assert_no_pending_responses()

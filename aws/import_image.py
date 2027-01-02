@@ -17,18 +17,29 @@ BLOCK = 512 * 1024
 WORKERS = 8
 
 
+def volume_gib(size):
+    return (size + GIB - 1) // GIB
+
+
 def read_blocks(stream, size, expected):
     digest = hashlib.sha256()
-    for index in range(size // BLOCK):
-        data = stream.read(BLOCK)
-        if len(data) != BLOCK:
+    # bootc can grow the disk beyond the layout minimum. Hash only RAW
+    # bytes, but explicitly write the entire whole-GiB EBS snapshot.
+    blocks = (size + BLOCK - 1) // BLOCK
+    for index in range(blocks):
+        length = min(BLOCK, size - index * BLOCK)
+        data = stream.read(length)
+        if len(data) != length:
             raise ValueError("Truncated PioneerOS disk")
         digest.update(data)
         # A hole in an encrypted EBS snapshot need not read back as zero.
         # XFS recovery depends on the zero-filled tail of its journal.
-        yield index, data
+        yield index, data.ljust(BLOCK, b"\0")
     if stream.read(1) or digest.hexdigest() != expected:
         raise ValueError("Disk size or SHA-256 mismatch. Use the importer from the same build.")
+    zero = bytes(BLOCK)
+    for index in range(blocks, volume_gib(size) * GIB // BLOCK):
+        yield index, zero
 
 
 def write_block(ebs, snapshot, index, data):
@@ -40,7 +51,7 @@ def write_block(ebs, snapshot, index, data):
 
 
 def upload(ebs, stream, name, size, digest):
-    result = ebs.start_snapshot(VolumeSize=size // GIB, Encrypted=True, Timeout=180,
+    result = ebs.start_snapshot(VolumeSize=volume_gib(size), Encrypted=True, Timeout=180,
                                 Description=name, Tags=[{"Key": "Name", "Value": name}])
     snapshot = result["SnapshotId"]
     print(f"Uploading to {snapshot}", flush=True)
@@ -59,7 +70,7 @@ def upload(ebs, stream, name, size, digest):
         for future in pending:
             future.result()
     # Never seal a partial snapshot or register an image with the wrong digest.
-    if count * BLOCK != size:
+    if count * BLOCK != volume_gib(size) * GIB:
         raise ValueError("Incomplete EBS snapshot")
     completion = ebs.complete_snapshot(SnapshotId=snapshot, ChangedBlocksCount=count)
     if completion["Status"] == "error":
@@ -76,7 +87,7 @@ def register(ec2, name, snapshot, size):
         Architecture="x86_64", VirtualizationType="hvm", BootMode="uefi",
         EnaSupport=True, ImdsSupport="v2.0", RootDeviceName=root,
         BlockDeviceMappings=[{"DeviceName": root, "Ebs": {
-            "SnapshotId": snapshot, "VolumeType": "gp3", "VolumeSize": max(30, size // GIB),
+            "SnapshotId": snapshot, "VolumeType": "gp3", "VolumeSize": max(30, volume_gib(size)),
             "DeleteOnTermination": True,
         }}])
     ami = result["ImageId"]
@@ -110,8 +121,8 @@ def main():
     if BUILD is None:
         parser.error("Run import-aws.py from the PioneerOS build artifact")
     name, size, digest = BUILD
-    if size < GIB or size % GIB:
-        parser.error("EBS requires a whole number of GiB")
+    if size < GIB:
+        parser.error("Expected a PioneerOS disk of at least one GiB")
     if args.check_raw and not args.create and not args.source:
         count = sum(1 for _ in read_blocks(sys.stdin.buffer, size, digest))
         print(f"{name}: disk verified, {count} blocks")
