@@ -78,11 +78,26 @@ impl Report {
         remedy: &'static str,
         run: impl FnOnce() -> Result<String>,
     ) -> bool {
-        let (status, detail) = match (run(), severity) {
+        self.record(id, severity, remedy, run(), None)
+    }
+
+    pub fn record(
+        &mut self,
+        id: &'static str,
+        severity: Severity,
+        remedy: &'static str,
+        result: Result<String>,
+        context: Option<&str>,
+    ) -> bool {
+        let (status, mut detail) = match (result, severity) {
             (Ok(detail), _) => (Status::Pass, detail),
             (Err(error), Severity::Advisory) => (Status::Warn, describe(&error)),
             (Err(error), Severity::Required) => (Status::Fail, describe(&error)),
         };
+        if let Some(context) = context {
+            detail.push_str(" | ");
+            detail.push_str(context);
+        }
         self.checks.push(Check {
             id,
             status,

@@ -38,6 +38,14 @@ def report(result, mode, blocked=False):
         assert check["status"] in ("pass", "warn", "fail")
         assert check.get("detail") if check["status"] == "pass" else check.get("remedy")
     assert checks["identity"]["detail"] == "pioneer"
+    assert checks["service.gateway"]["detail"] == "not installed"
+    for service in ("postgres", "kividb", "livekit"):
+        fields = subprocess.check_output(
+            ["systemctl", "show", "--property=ActiveState,SubState,NRestarts,Result,ExecMainStatus",
+             f"pioneer-{service}.service"], text=True,
+        ).splitlines()
+        detail = checks[f"service.{service}"]["detail"].split()
+        assert len(fields) == 5 and set(fields).issubset(detail), detail
     return checks
 
 

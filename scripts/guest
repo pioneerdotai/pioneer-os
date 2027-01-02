@@ -12,6 +12,7 @@ for console in tty0 ttyS0; do
 done
 test "$(uname -m)" = x86_64
 test "$(hostname)" = pioneer-os
+test "$(cat /proc/sys/kernel/panic)" = 30
 test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
 for controller in cpu memory io pids; do

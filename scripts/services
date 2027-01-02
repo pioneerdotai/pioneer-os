@@ -55,7 +55,12 @@ check_services() {
 check_services "$phase"
 if [[ "$phase" = first ]]; then
     for unit in "${units[@]}"; do
+        policy=$(systemctl show -p Restart -p RestartUSec -p RestartSteps -p RestartMaxDelayUSec -p StartLimitIntervalUSec "$unit")
+        for setting in Restart=on-failure RestartUSec=5s RestartSteps=5 RestartMaxDelayUSec=5min StartLimitIntervalUSec=0; do
+            grep -Fxq "$setting" <<< "$policy"
+        done
         old=$(pid_of "$unit")
+        restarts=$(systemctl show -p NRestarts --value "$unit")
         echo "Simulating a crash of $unit ($old)"
         systemctl kill --kill-whom=main --signal=KILL "$unit"
         for ((i=0; i<60; i++)); do
@@ -67,6 +72,7 @@ if [[ "$phase" = first ]]; then
         done
         test "$new" != "$old"
         test "$new" != 0
+        test "$(systemctl show -p NRestarts --value "$unit")" -eq "$((restarts + 1))"
         check_services recovered
     done
 fi

@@ -3,6 +3,7 @@ Description=PioneerOS KiviDB
 Requires=pioneer-provision.service
 After=pioneer-provision.service
 RequiresMountsFor=/var/lib/pioneer-kividb
+StartLimitIntervalSec=0
 
 [Service]
 CPUWeight=200
@@ -19,6 +20,8 @@ IPAddressDeny=any
 IPAddressAllow=127.0.0.1/32
 Restart=on-failure
 RestartSec=5s
+RestartSteps=5
+RestartMaxDelaySec=5min
 UMask=0077
 LimitCORE=0
 NoNewPrivileges=yes

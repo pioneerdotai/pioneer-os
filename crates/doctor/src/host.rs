@@ -305,13 +305,83 @@ fn expect_reply(port: u16, request: &[u8], expected: &[u8]) -> Result<()> {
     Ok(())
 }
 
+// systemctl does not guarantee property order. Only expose state identifiers
+// and numeric counters, never unit descriptions, command lines or journal text.
+fn service_state(data: &str) -> Result<(bool, String)> {
+    let field = |key: &str| {
+        data.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .context("missing systemd property")
+    };
+    let state = |key: &str| -> Result<&str> {
+        let value = field(key)?;
+        ensure!(
+            !value.is_empty()
+                && value.len() <= 48
+                && value.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'),
+            Problem("Invalid systemd state")
+        );
+        Ok(value)
+    };
+    let active = state("ActiveState=")?;
+    let sub = state("SubState=")?;
+    let restarts: u32 = field("NRestarts=")?.parse()?;
+    let result = state("Result=")?;
+    let status: i32 = field("ExecMainStatus=")?.parse()?;
+    Ok((
+        active == "active",
+        format!(
+            "ActiveState={active} SubState={sub} NRestarts={restarts} Result={result} ExecMainStatus={status}"
+        ),
+    ))
+}
+
+fn service(
+    report: &mut Report,
+    id: &'static str,
+    unit: &str,
+    remedy: &'static str,
+    probe: impl FnOnce() -> Result<String>,
+) {
+    let mut detail = None;
+    let result = (|| {
+        let data = output(
+            "systemctl",
+            &[
+                "show",
+                "--property=LoadState,ActiveState,SubState,NRestarts,Result,ExecMainStatus",
+                unit,
+            ],
+        )?;
+        // A standalone OS image does not yet ship Gateway.
+        if unit == "pioneer-gateway.service"
+            && data.lines().any(|s| s == "LoadState=not-found")
+            && !Path::new("/usr/lib/pioneer/pioneer").try_exists()?
+        {
+            return Ok("not installed".into());
+        }
+        let (active, snapshot) = service_state(&data)?;
+        detail = Some(snapshot);
+        ensure!(active, Problem("Inactive"));
+        probe()
+    })();
+    report.record(id, Required, remedy, result, detail.as_deref());
+}
+
 fn services(report: &mut Report) {
-    report.probe(
+    service(
+        report,
+        "service.gateway",
+        "pioneer-gateway.service",
+        "Inspect pioneer-gateway and its journal.",
+        || Ok("running".into()),
+    );
+    service(
+        report,
         "service.postgres",
-        Required,
+        "pioneer-postgres.service",
         "Check pioneer-postgres and its listener on 127.0.0.1:5432.",
         || {
-            active("pioneer-postgres.service")?;
             output(
                 "/usr/pgsql-19/bin/pg_isready",
                 &[
@@ -330,22 +400,22 @@ fn services(report: &mut Report) {
             Ok("accepting connections".into())
         },
     );
-    report.probe(
+    service(
+        report,
         "service.kividb",
-        Required,
+        "pioneer-kividb.service",
         "Inspect pioneer-kividb and its authentication requirement.",
         || {
-            active("pioneer-kividb.service")?;
             expect_reply(6379, b"*2\r\n$3\r\nGET\r\n$5\r\nprobe\r\n", b"-NOAUTH")?;
             Ok("authentication required".into())
         },
     );
-    report.probe(
+    service(
+        report,
         "service.livekit",
-        Required,
+        "pioneer-livekit.service",
         "Check pioneer-livekit and its loopback HTTP endpoint.",
         || {
-            active("pioneer-livekit.service")?;
             expect_reply(
                 7880,
                 b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
@@ -455,6 +525,41 @@ pub fn check(report: &mut Report) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_state_reports_restarts_without_treating_them_as_failures() {
+        let data = "Result=success\nDescription=private text\nExecMainStatus=0\nNRestarts=42\nSubState=running\nActiveState=active";
+        let (active, detail) = service_state(data).unwrap();
+        assert!(active);
+        assert_eq!(
+            detail,
+            "ActiveState=active SubState=running NRestarts=42 Result=success ExecMainStatus=0"
+        );
+        assert!(service_state(&data.replace("42", "private")).is_err());
+        assert!(service_state(&data.replace("running", "private text")).is_err());
+        assert!(service_state(&data.replace("Result=", "Missing=")).is_err());
+    }
+
+    #[test]
+    fn restart_diagnostics_survive_a_failed_check() {
+        let data = "ActiveState=activating\nSubState=auto-restart\nNRestarts=2\nResult=exit-code\nExecMainStatus=23";
+        let (active, detail) = service_state(data).unwrap();
+        assert!(!active);
+        let mut report = Report::new(false);
+        report.record(
+            "service.gateway",
+            Required,
+            "inspect",
+            Err(anyhow::anyhow!("private message")),
+            Some(&detail),
+        );
+        assert_eq!(report.exit_code(), 2);
+        let json = serde_json::to_value(report).unwrap();
+        assert_eq!(
+            json["checks"][0]["detail"],
+            "Check failed | ActiveState=activating SubState=auto-restart NRestarts=2 Result=exit-code ExecMainStatus=23"
+        );
+    }
 
     #[test]
     fn checks_live_enforcement_not_only_accounting() {
