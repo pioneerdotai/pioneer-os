@@ -1,3 +1,4 @@
+mod agent_browser;
 mod full;
 mod host;
 mod report;
@@ -13,8 +14,8 @@ use std::{
 const HELP: &str = "Usage: pioneer-os-doctor [--json] [--full]
 Check PioneerOS as pioneer (root drops privileges). No Gateway required.
 --json   Emit a versioned report for automation
---full   Also write a temporary file in the working directory, exercise tools, render a
-         local page and run a disposable 512 MiB microVM
+--full   Also write a temporary file in the working directory, exercise tools, use
+         agent-browser and Playwright, and run a disposable 512 MiB microVM
 Exit: 0 ready, 1 degraded, 2 blocked, 64 invalid arguments";
 
 // Only report values computed by the probes. Never forward child output,
@@ -41,6 +42,7 @@ fn output(program: &str, args: &[&str]) -> Result<String> {
     ensure!(
         out.status.success(),
         Problem(match program {
+            "/usr/bin/curl" => "Gateway request failed",
             "systemctl" => "Unit or system unavailable",
             "getent" => "Name resolution failed",
             "findmnt" => "Mount unavailable",

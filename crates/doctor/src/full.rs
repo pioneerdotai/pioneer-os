@@ -23,7 +23,7 @@ fn workspace() -> Result<String> {
     Ok("create, read and remove".into())
 }
 
-fn isolated(dir: &Path, seconds: u32, program: &str, args: &[&str]) -> Command {
+pub(crate) fn isolated(dir: &Path, seconds: u32, program: &str, args: &[&str]) -> Command {
     let mut cmd = command(seconds, program, args);
     cmd.current_dir(dir)
         .env("HOME", dir)
@@ -167,11 +167,6 @@ pub fn check(report: &mut Report) {
             "/usr/bin/node",
             &["-e", "require('node:assert/strict').equal(6*7,42)"],
         ),
-        (
-            "tools.agent-browser",
-            "/usr/bin/agent-browser",
-            &["--version"],
-        ),
         ("tools.playwright", "/usr/bin/playwright", &["--version"]),
     ];
     for &(id, program, args) in commands {
@@ -182,6 +177,12 @@ pub fn check(report: &mut Report) {
             || run(program, args, 10),
         );
     }
+    report.probe(
+        "tools.agent-browser",
+        Required,
+        "Check agent-browser, its socket directory and system Chromium.",
+        crate::agent_browser::check,
+    );
     report.probe(
         "browser.render",
         Required,

@@ -106,10 +106,12 @@ limits and reduce the worker count before retrying.
 - For host diagnostics, call `pioneer_os_doctor` with `{}` through Gateway.
   The agent shell can report false failures because its sandbox restricts
   access to devices such as `/dev/kvm`. Read the status, checks and remedies.
+  When Gateway is installed, Doctor checks its HTTP health and readiness
+  and reports Nono and Microsandbox SDK checks from the current startup.
   Both modes resolve `example.com` and make no repairs.
 - Use `{"full": true}` only when deeper checks are needed and permitted.
-  This writes temporary files, exercises installed tools, renders a local
-  page in Chromium and starts a disposable 512 MiB microVM.
+  This writes temporary files, exercises installed tools, checks local pages with
+  agent-browser and Playwright in Chromium and starts a disposable 512 MiB microVM.
 - Outside Gateway, operators can run `pioneer-os-doctor --json` as `pioneer`
   and add `--full` for the same extended checks. Exit codes 0, 1 and 2 mean
   `ready`, `degraded` and `blocked`, respectively.

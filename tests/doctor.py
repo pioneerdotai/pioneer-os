@@ -66,6 +66,7 @@ for name in ("resources.open_files", "resources.inotify", "resources.processes")
         assert checks[name]["status"] == "pass", checks[name]
 assert int(Path("/proc/sys/fs/inotify/max_user_watches").read_text()) >= 65536
 assert all(full[name]["status"] == "pass" for name in deep)
+assert "changed the page title" in full["tools.agent-browser"]["detail"]
 
 # The units stay active outside this namespace. Test the real listeners,
 # failure exit code and continued reporting without stopping any service.

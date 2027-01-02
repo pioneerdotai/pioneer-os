@@ -1,3 +1,4 @@
+mod gateway;
 mod limits;
 use crate::report::Problem;
 use crate::{
@@ -353,13 +354,6 @@ fn service(
                 unit,
             ],
         )?;
-        // A standalone OS image does not yet ship Gateway.
-        if unit == "pioneer-gateway.service"
-            && data.lines().any(|s| s == "LoadState=not-found")
-            && !Path::new("/usr/lib/pioneer/pioneer").try_exists()?
-        {
-            return Ok("not installed".into());
-        }
         let (active, snapshot) = service_state(&data)?;
         detail = Some(snapshot);
         ensure!(active, Problem("Inactive"));
@@ -369,13 +363,7 @@ fn service(
 }
 
 fn services(report: &mut Report) {
-    service(
-        report,
-        "service.gateway",
-        "pioneer-gateway.service",
-        "Inspect pioneer-gateway and its journal.",
-        || Ok("running".into()),
-    );
+    gateway::check(report);
     service(
         report,
         "service.postgres",
