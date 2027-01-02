@@ -1,3 +1,4 @@
+mod limits;
 use crate::report::Problem;
 use crate::{
     output,
@@ -174,6 +175,7 @@ fn storage(report: &mut Report) {
 }
 
 fn resources(report: &mut Report) {
+    limits::check(report);
     report.probe(
         "security.selinux",
         Required,

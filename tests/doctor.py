@@ -53,6 +53,10 @@ deep = {"workdir.io", "browser.render", "isolation.microvm", "tools.agent-browse
         "tools.playwright", "tools.git", "tools.python", "tools.node"}
 assert not deep.intersection(quick)
 full = report(invoke("--full", "--json", prefix=("runuser", "-u", "pioneer", "--")), "full")
+for name in ("resources.open_files", "resources.inotify", "resources.processes"):
+    for checks in (quick, full):
+        assert checks[name]["status"] == "pass", checks[name]
+assert int(Path("/proc/sys/fs/inotify/max_user_watches").read_text()) >= 65536
 assert all(full[name]["status"] == "pass" for name in deep)
 
 # The units stay active outside this namespace. Test the real listeners,

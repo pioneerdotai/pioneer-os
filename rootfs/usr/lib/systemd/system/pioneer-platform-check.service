@@ -7,6 +7,9 @@ After=pioneer-storage.service systemd-tmpfiles-setup.service systemd-modules-loa
 Type=oneshot
 User=pioneer
 SupplementaryGroups=kvm
+# A fixed sysctl.d assignment would lower the kernel default on larger hosts.
+# Report failures through Doctor without blocking boot or the Gateway.
+ExecStartPre=-+/usr/bin/bash -ec 'read -r watches < /proc/sys/fs/inotify/max_user_watches; if (( watches < 65536 )); then echo 65536 > /proc/sys/fs/inotify/max_user_watches; fi'
 # securityfs is root-only. Run the KVM check as the actual service user.
 ExecStartPre=+/usr/bin/grep -w landlock /sys/kernel/security/lsm
 ExecStart=/usr/libexec/pioneer/check
