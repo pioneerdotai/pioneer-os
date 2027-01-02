@@ -3,7 +3,13 @@ use std::{thread, time::Duration};
 
 fn main() -> Result<()> {
     os_core::selinux()?;
-    os_core::controllers()?;
+    let list = os_core::controllers()?;
+    for controller in os_core::REQUIRED_CONTROLLERS {
+        anyhow::ensure!(
+            list.split_ascii_whitespace().any(|s| s == controller),
+            "missing cgroup v2 controller {controller}"
+        );
+    }
     os_core::microsandbox()?;
     // udev may still be assigning /dev/kvm to the kvm group.
     for attempt in 1..=30 {

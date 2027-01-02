@@ -5,6 +5,8 @@ After=pioneer-provision.service
 RequiresMountsFor=/var/lib/pioneer-kividb
 
 [Service]
+CPUWeight=200
+IOWeight=200
 User=kividb
 Group=kividb
 WorkingDirectory=/var/lib/pioneer-kividb

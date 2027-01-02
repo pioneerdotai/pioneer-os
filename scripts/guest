@@ -14,7 +14,59 @@ test "$(uname -m)" = x86_64
 test "$(hostname)" = pioneer-os
 test "$(getenforce)" = Enforcing
 grep -w landlock /sys/kernel/security/lsm
-grep -w memory /sys/fs/cgroup/cgroup.controllers
+for controller in cpu memory io pids; do
+    grep -w "$controller" /sys/fs/cgroup/cgroup.controllers
+done
+# Exercise real systemd delegation and SELinux under the Gateway service UID.
+# The test never writes a limit on a parent or on a production service.
+systemd-run --unit=pioneer-delegation-check --wait --pipe --collect \
+    -p User=pioneer -p Group=pioneer -p 'Delegate=cpu memory io pids' \
+    -p DelegateSubgroup=gateway -p OOMPolicy=continue -p NoNewPrivileges=yes \
+    -p CapabilityBoundingSet= -p ProtectSystem=strict -p ReadOnlyPaths=/sys/fs/cgroup \
+    -p ReadWritePaths=/sys/fs/cgroup/system.slice/pioneer-delegation-check.service \
+    -p RuntimeMaxSec=45 /usr/bin/python3 -I - <<'PYTHON'
+import os
+from pathlib import Path
+import signal
+
+base = Path("/sys/fs/cgroup/system.slice/pioneer-delegation-check.service")
+assert os.getuid() != 0 and str(os.getpid()) in (base / "gateway/cgroup.procs").read_text().split()
+for group in (base, base / "work", base / "work/owner"):
+    if group != base:
+        group.mkdir()
+    (group / "cgroup.subtree_control").write_text("+cpu +memory +io +pids")
+for name in ("provider", "command"):
+    leaf = group / name
+    leaf.mkdir()
+    (leaf / "pids.max").write_text("32")
+    (leaf / "memory.max").write_text("32M")
+    (leaf / "memory.swap.max").write_text("0")
+    (leaf / "memory.oom.group").write_text(str(int(name == "command")))
+    reader, writer = os.pipe()
+    pid = os.fork()
+    if not pid:
+        os.close(reader)
+        (leaf / "cgroup.procs").write_text("0")
+        os.write(writer, b"1")
+        os.close(writer)
+        if name == "provider":
+            signal.pause()
+        else:
+            bytearray(96 * 1024 * 1024)
+        os._exit(1)
+    os.close(writer)
+    assert os.read(reader, 1) == b"1"
+    os.close(reader)
+    if name == "provider":
+        provider = pid
+    else:
+        assert os.waitpid(pid, 0)[1] == signal.SIGKILL
+        events = dict(line.split() for line in (leaf / "memory.events.local").read_text().splitlines())
+        assert int(events["oom"]) > 0 and int(events["oom_kill"]) > 0
+assert os.waitpid(provider, os.WNOHANG) == (0, 0)
+os.kill(provider, signal.SIGTERM)
+os.waitpid(provider, 0)
+PYTHON
 test "$(systemctl show -p LoadState --value bootc-generic-growpart.service)" = masked
 for unit in NetworkManager chronyd sshd pioneer-grow-storage pioneer-storage pioneer-platform-check pioneer-provision pioneer-postgres pioneer-kividb pioneer-livekit; do
     systemctl is-active --quiet "$unit"

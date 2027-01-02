@@ -192,16 +192,16 @@ fn resources(report: &mut Report) {
     report.probe(
         "resources.cgroups",
         Required,
-        "Inspect the CPU and memory controllers on cgroup v2.",
+        "Inspect the CPU, memory, I/O and task controllers on cgroup v2.",
         || {
             let list = os_core::controllers()?;
-            for name in ["cpu", "memory"] {
+            for name in os_core::REQUIRED_CONTROLLERS {
                 ensure!(
                     list.split_whitespace().any(|item| name == item),
                     Problem("Missing controller")
                 );
             }
-            Ok("cgroup v2 CPU and memory controllers".into())
+            Ok("cgroup v2 CPU, memory, I/O and task controllers".into())
         },
     );
     report.probe(

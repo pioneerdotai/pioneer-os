@@ -5,6 +5,8 @@ After=pioneer-provision.service pioneer-postgres-init.service
 RequiresMountsFor=/var/lib/pioneer-postgres
 
 [Service]
+CPUWeight=200
+IOWeight=200
 User=postgres
 Group=postgres
 WorkingDirectory=/var/lib/pioneer-postgres

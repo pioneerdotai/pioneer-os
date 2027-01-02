@@ -24,6 +24,7 @@ pub fn selinux() -> Result<()> {
     Ok(())
 }
 
+pub const REQUIRED_CONTROLLERS: [&str; 4] = ["cpu", "memory", "io", "pids"];
 pub fn controllers() -> Result<String> {
     fs::read_to_string("/sys/fs/cgroup/cgroup.controllers").context("cgroup v2 required")
 }

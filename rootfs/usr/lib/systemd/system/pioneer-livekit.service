@@ -5,6 +5,8 @@ After=pioneer-provision.service
 RequiresMountsFor=/var/lib/pioneer-livekit
 
 [Service]
+CPUWeight=200
+IOWeight=200
 User=livekit
 Group=livekit
 WorkingDirectory=/var/lib/pioneer-livekit
