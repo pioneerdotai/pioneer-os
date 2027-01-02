@@ -13,7 +13,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
 RUN set -eu; \
-    cargo build --locked --release --workspace; \
+    CARGO_HOME=/tmp/pioneer-cargo cargo build --locked --release --workspace; \
     cd target/release; \
     install -Dm0755 doctor /out/usr/bin/pioneer-os-doctor; \
     install -Dm0755 -t /out/usr/libexec/pioneer check grow-storage storage provision wait-listener init-postgres
