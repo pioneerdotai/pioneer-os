@@ -62,8 +62,10 @@ pass the same `--session` on every command and close only that session.
 
 - Keep working files under `/var/lib/pioneer-workdir`. Treat the agent home
   at `/var/lib/pioneer-home` as shared. Avoid changing global tool settings.
-- Use `mktemp -d` for short-lived scratch files. Keep large intermediates in
-  the working directory. Gateway's private `/tmp` can disappear on service restart.
+- Use `mktemp -d` for short-lived scratch files. Remove your temporary directory
+  once all processes using it have finished, including background jobs. Keep
+  large intermediates in the working directory. Gateway's private `/tmp` can
+  disappear on service restart.
 - Use the input and output paths supplied by Gateway. Treat `materialized`
   inputs as read-only and put deliverables in the assigned `output` directory.
   Keep credentials out of artifacts, logs and command arguments.
